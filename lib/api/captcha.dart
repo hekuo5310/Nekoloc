@@ -114,7 +114,7 @@ const captchaCallbackScheme = 'nekoloc-captcha://';
 String captchaHostUrl(String base) => '${base.replaceAll(RegExp(r'/+$'), '')}/robots.txt';
 
 /// 注入到宿主页面的脚本（文档创建时执行，等 DOM 就绪后接管页面）。
-String captchaInjection(CaptchaConfig config, {String lang = 'zh-CN'}) {
+String captchaInjection(CaptchaConfig config, {String lang = 'zh-CN', String hostPath = '/robots.txt'}) {
   final global = switch (config.provider) {
     'turnstile' => 'turnstile',
     'recaptcha' => 'grecaptcha',
@@ -136,6 +136,10 @@ String captchaInjection(CaptchaConfig config, {String lang = 'zh-CN'}) {
   final script = js(src);
   return '''
 (function(){
+  // 窗口的“文档创建时执行”脚本对所有框架都生效，包括 hCaptcha 自己的 iframe。
+  // 只接管顶层的宿主页面，否则会把验证组件的 iframe 也清空，组件就加载失败了。
+  try { if (window.top !== window) return; } catch (e) { return; }
+  if (location.pathname !== "$hostPath") return;
   if (window.__nlCaptcha) return; window.__nlCaptcha = true;
   function go(kind, v){ location.href = "$captchaCallbackScheme" + kind + "?v=" + encodeURIComponent(v || ""); }
   function note(t){ var n = document.getElementById("nl-note"); if (n) n.textContent = t; }

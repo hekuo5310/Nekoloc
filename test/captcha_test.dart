@@ -16,6 +16,9 @@ void main() {
     expect(js, contains('s.src = "https://js.hcaptcha.com/1/api.js?render=explicit&onload=nlCaptchaLoaded&hl=zh-CN"'));
     expect(js, contains('"$captchaCallbackScheme"'));
     expect(captchaHostUrl('https://www.nodeloc.com/'), 'https://www.nodeloc.com/robots.txt');
+    // 只接管顶层宿主页面，不能进入 hCaptcha 自己的 iframe。
+    expect(js, contains('window.top !== window'));
+    expect(js, contains('location.pathname !== "/robots.txt"'));
   });
 
   test('配置里的引号等字符不能跳出脚本字符串', () {
