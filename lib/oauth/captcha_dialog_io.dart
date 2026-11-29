@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:desktop_webview_window/desktop_webview_window.dart';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -8,6 +9,7 @@ import '../api/captcha.dart';
 import '../app_state.dart';
 
 Future<String?> solveCaptcha(CaptchaConfig config, String action) async {
+  if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) return _solveOnDesktop(config);
   if (!(Platform.isAndroid || Platform.isIOS)) return null;
   final context = appNavigatorKey.currentContext;
   if (context == null || !context.mounted) return null;
@@ -100,4 +102,40 @@ class _CaptchaDialogState extends State<_CaptchaDialog> {
       ],
     );
   }
+}
+
+
+/// 桌面端：在独立窗口里打开站点页面并注入验证组件（见 [captchaInjection]）。
+/// 完成返回 token；关掉窗口返回空字符串；窗口打不开（如缺少 WebView2）返回 null。
+Future<String?> _solveOnDesktop(CaptchaConfig config) async {
+  final Webview webview;
+  try {
+    webview = await WebviewWindow.create(
+      configuration: const CreateConfiguration(
+        windowWidth: 420,
+        windowHeight: 640,
+        title: '人机验证',
+        titleBarHeight: 40,
+      ),
+    );
+  } catch (_) {
+    return null;
+  }
+  final done = Completer<String>();
+  webview.addScriptToExecuteOnDocumentCreated(captchaInjection(config));
+  webview.setOnUrlRequestCallback((url) {
+    final cb = parseCaptchaCallback(url);
+    if (cb == null) return false;
+    if (cb.kind == 'token' && cb.value.isNotEmpty && !done.isCompleted) done.complete(cb.value);
+    return true; // 回调地址不真正跳转
+  });
+  unawaited(webview.onClose.then((_) {
+    if (!done.isCompleted) done.complete('');
+  }));
+  webview.launch(captchaHostUrl(AppState.baseUrl));
+  final token = await done.future;
+  try {
+    webview.close();
+  } catch (_) {}
+  return token;
 }
