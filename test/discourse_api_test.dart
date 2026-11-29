@@ -268,7 +268,7 @@ void main() {
       desktopApi.login(login: 'alice', password: 'pw'),
       throwsA(isA<CaptchaUnavailableException>()
           .having((e) => e.cancelled, 'cancelled', isFalse)
-          .having((e) => e.message, 'message', contains('浏览器登录'))),
+          .having((e) => e.message, 'message', contains('WebView2'))),
     );
     // 没拿到 token 就不发登录请求。
     expect(hits.any((h) => h.path == '/api/v1/auth/login'), isFalse);

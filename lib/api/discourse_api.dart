@@ -288,7 +288,9 @@ class DiscourseApi {
     }
     final token = await solver(config, action);
     if (token == null) {
-      throw CaptchaUnavailableException('需要完成人机验证，当前设备无法显示验证组件，请使用“浏览器登录”');
+      // 桌面端的验证窗口和浏览器登录用的是同一个网页组件，打不开验证窗口时浏览器登录也打不开。
+      throw CaptchaUnavailableException(
+          '需要完成人机验证，但当前设备打不开验证窗口。Windows 上请安装 Microsoft Edge WebView2 运行时后重试。');
     }
     if (token.isEmpty) throw CaptchaUnavailableException('已取消人机验证', cancelled: true);
     return token;

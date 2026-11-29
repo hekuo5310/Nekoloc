@@ -58,11 +58,10 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _offerBrowser = true;
+        // 打不开验证窗口时浏览器登录用的是同一个网页组件，同样打不开，就不再提供。
+        _offerBrowser = e.cancelled;
         _error = e.cancelled ? '已取消人机验证。也可以改用浏览器登录，在站点页面里完成验证。' : e.message;
       });
-      // 这台设备显示不了验证组件：直接转到浏览器登录，站点页面里有人机验证。
-      if (!e.cancelled) await _browserLogin();
     } on SecondFactorRequiredException catch (e) {
       setState(() {
         _busy = false;
