@@ -123,11 +123,12 @@ Future<String?> _solveOnDesktop(CaptchaConfig config) async {
   }
   final done = Completer<String>();
   webview.addScriptToExecuteOnDocumentCreated(captchaInjection(config));
+  // desktop_webview_window 0.3 起：返回 true 表示放行，false 表示拦截。
   webview.setOnUrlRequestCallback((url) {
     final cb = parseCaptchaCallback(url);
-    if (cb == null) return false;
+    if (cb == null) return true;
     if (cb.kind == 'token' && cb.value.isNotEmpty && !done.isCompleted) done.complete(cb.value);
-    return true; // 回调地址不真正跳转
+    return false; // 回调地址不真正跳转
   });
   unawaited(webview.onClose.then((_) {
     if (!done.isCompleted) done.complete('');

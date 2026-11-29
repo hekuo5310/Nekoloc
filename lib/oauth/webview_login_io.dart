@@ -75,15 +75,17 @@ Future<String?> openAuthorizeWindow(BuildContext context, String authUrl,
       ),
     );
     webview.setApplicationNameForUserAgent('Nekoloc/$kAppVersion');
+    // desktop_webview_window 0.3 起：返回 true 表示放行，false 表示拦截。
+    // （以前的版本含义相反，按旧写法会把所有页面都拦掉，窗口一直白屏。）
     webview.setOnUrlRequestCallback((url) {
       if (url.startsWith(callbackScheme)) {
         if (!settled) {
           settled = true;
           completer.complete(url);
         }
-        return true; // 阻止跳转
+        return false; // 回调地址不真正跳转
       }
-      return false;
+      return true;
     });
     unawaited(webview.onClose.then((_) {
       if (!settled) {
