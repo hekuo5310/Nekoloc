@@ -37,13 +37,15 @@ class _CaptchaDialogState extends State<_CaptchaDialog> {
   bool _done = false;
   Timer? _slow;
 
+  static const _timeoutMessage = '验证组件加载超时。可以取消后改用“浏览器登录”，在站点页面里完成验证。';
+
   @override
   void initState() {
     super.initState();
     // 验证组件来自第三方脚本，网络不通时会一直空白：给出可以继续的提示。
     _slow = Timer(const Duration(seconds: 15), () {
       if (mounted && !_ready && _error == null) {
-        setState(() => _error = '验证组件加载超时。可以取消后改用“浏览器登录”，在站点页面里完成验证。');
+        setState(() => _error = _timeoutMessage);
       }
     });
     _controller = WebViewController()
@@ -58,7 +60,11 @@ class _CaptchaDialogState extends State<_CaptchaDialog> {
         switch (kind) {
           case 'ready':
             _slow?.cancel();
-            setState(() => _ready = true);
+            setState(() {
+              _ready = true;
+              // 组件晚于 15 秒才加载好时，去掉已经显示的超时提示；组件自己报的错保留。
+              if (_error == _timeoutMessage) _error = null;
+            });
           case 'token':
             if (_done || value.isEmpty) return;
             _done = true;

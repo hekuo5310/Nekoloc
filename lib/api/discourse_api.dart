@@ -41,9 +41,8 @@ class UnsupportedFeatureException extends ApiException {
   UnsupportedFeatureException([String message = '新版站点暂不支持此功能']) : super(message, null, 'unsupported');
 }
 
-/// 需要人机验证，但当前平台无法显示验证组件（或用户关闭了它）。
 /// 需要人机验证但没拿到 token。[cancelled] 为真表示用户自己关掉了验证窗口；
-/// 否则是这台设备显示不了验证组件，应改用浏览器登录（站点页面里有验证）。
+/// 否则是这台设备显示不了验证组件（桌面端通常是缺少 WebView2 运行时）。
 class CaptchaUnavailableException extends ApiException {
   final bool cancelled;
   CaptchaUnavailableException(String message, {this.cancelled = false})
