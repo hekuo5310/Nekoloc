@@ -137,6 +137,10 @@ jobs:
           tracks: ${{ steps.version.outputs.track }}
           releaseName: ${{ steps.version.outputs.release_name }}
           status: completed
+          # 服务账号没有「自动送审」权限时，Play 会拒绝提交（Changes cannot be
+          # sent for review automatically）。上传照样保留，提交后在 Play Console
+          # 里手动送审即可，否则每次发布都会以这一步失败告终。
+          changesNotSentForReview: true
       - name: Clean up upload keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/nekoloc-upload.jks"
