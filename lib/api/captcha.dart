@@ -61,12 +61,15 @@ abstract final class CaptchaAction {
 
 /// 生成验证组件页面。三家提供方都支持 `render(container, options)` 的显式渲染。
 /// [channel] 是页面回传 token 用的 JavaScript 通道名。
-String captchaPage(CaptchaConfig config, {String channel = 'NekolocCaptcha', String lang = 'zh-CN'}) {
-  final global = switch (config.provider) {
-    'turnstile' => 'turnstile',
-    'recaptcha' => 'grecaptcha',
-    _ => 'hcaptcha',
-  };
+/// 提供方脚本挂在 window 上的全局对象名。
+String _providerGlobal(CaptchaConfig config) => switch (config.provider) {
+      'turnstile' => 'turnstile',
+      'recaptcha' => 'grecaptcha',
+      _ => 'hcaptcha',
+    };
+
+/// 提供方脚本地址：显式渲染，加载完调用 `nlCaptchaLoaded`。
+String _providerScript(CaptchaConfig config, String lang) {
   var src = config.script.isNotEmpty
       ? config.script
       : switch (config.provider) {
@@ -78,6 +81,12 @@ String captchaPage(CaptchaConfig config, {String channel = 'NekolocCaptcha', Str
   if (!src.contains('onload=')) src += '${src.contains('?') ? '&' : '?'}onload=nlCaptchaLoaded';
   if (!src.contains('render=')) src += '&render=explicit';
   if (config.provider != 'turnstile') src += '&hl=$lang';
+  return src;
+}
+
+String captchaPage(CaptchaConfig config, {String channel = 'NekolocCaptcha', String lang = 'zh-CN'}) {
+  final global = _providerGlobal(config);
+  final src = _providerScript(config, lang);
   final key = config.siteKey.replaceAll('"', '');
   return '''
 <!doctype html><html><head>
@@ -111,35 +120,24 @@ function nlCaptchaLoaded(){
 /// 拿到 token 后跳转到 [captchaCallbackScheme]，由窗口拦截。
 const captchaCallbackScheme = 'nekoloc-captcha://';
 
-String captchaHostUrl(String base) => '${base.replaceAll(RegExp(r'/+$'), '')}/robots.txt';
+/// 宿主页面：站点上一个不跑站点脚本的纯文本页面。
+const _captchaHostPath = '/robots.txt';
+
+String captchaHostUrl(String base) => '${base.replaceAll(RegExp(r'/+$'), '')}$_captchaHostPath';
 
 /// 注入到宿主页面的脚本（文档创建时执行，等 DOM 就绪后接管页面）。
-String captchaInjection(CaptchaConfig config, {String lang = 'zh-CN', String hostPath = '/robots.txt'}) {
-  final global = switch (config.provider) {
-    'turnstile' => 'turnstile',
-    'recaptcha' => 'grecaptcha',
-    _ => 'hcaptcha',
-  };
-  var src = config.script.isNotEmpty
-      ? config.script
-      : switch (config.provider) {
-          'turnstile' => 'https://challenges.cloudflare.com/turnstile/v0/api.js',
-          'recaptcha' => 'https://www.google.com/recaptcha/api.js',
-          _ => 'https://js.hcaptcha.com/1/api.js',
-        };
-  if (!src.contains('onload=')) src += '${src.contains('?') ? '&' : '?'}onload=nlCaptchaLoaded';
-  if (!src.contains('render=')) src += '&render=explicit';
-  if (config.provider != 'turnstile') src += '&hl=$lang';
+String captchaInjection(CaptchaConfig config, {String lang = 'zh-CN'}) {
+  final global = _providerGlobal(config);
   // 只允许出现在 JS 字符串里的安全字符，防止配置内容跳出字符串。
   String js(String v) => v.replaceAll(RegExp(r'''[^A-Za-z0-9_\-.:/?&=%~+]'''), '');
   final key = js(config.siteKey);
-  final script = js(src);
+  final script = js(_providerScript(config, lang));
   return '''
 (function(){
   // 窗口的“文档创建时执行”脚本对所有框架都生效，包括 hCaptcha 自己的 iframe。
   // 只接管顶层的宿主页面，否则会把验证组件的 iframe 也清空，组件就加载失败了。
   try { if (window.top !== window) return; } catch (e) { return; }
-  if (location.pathname !== "$hostPath") return;
+  if (location.pathname !== "$_captchaHostPath") return;
   if (window.__nlCaptcha) return; window.__nlCaptcha = true;
   function go(kind, v){ location.href = "$captchaCallbackScheme" + kind + "?v=" + encodeURIComponent(v || ""); }
   function note(t){ var n = document.getElementById("nl-note"); if (n) n.textContent = t; }
