@@ -460,11 +460,14 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.end,
                                   children: [
                                     if (avatar != null) avatar,
-                                    GestureDetector(
-                                      onLongPress: (mine && !m.deleted)
-                                          ? () => _onLongPress(m)
-                                          : null,
-                                      child: NekoChatBubble(mine: mine, child: bubble),
+                                    Flexible(
+                                      child: GestureDetector(
+                                        onLongPress: (mine && !m.deleted)
+                                            ? () => _onLongPress(m)
+                                            : null,
+                                        child: NekoChatBubble(
+                                            mine: mine, child: bubble),
+                                      ),
                                     ),
                                     if (mine)
                                       Padding(

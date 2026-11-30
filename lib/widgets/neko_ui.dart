@@ -274,6 +274,7 @@ class NekoSegmentedFilter extends StatelessWidget {
 }
 
 /// Nekogram 聊天式气泡：自己的消息靠右、对方的靠左，圆角一端更小。
+/// 调用方用 [Flexible] / [Expanded] 包住它，宽度会限制在头像之外剩余的空间内。
 class NekoChatBubble extends StatelessWidget {
   final Widget child;
   final bool mine;
@@ -283,9 +284,8 @@ class NekoChatBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final radius = const Radius.circular(14);
+    const radius = Radius.circular(14);
     return Container(
-      constraints: const BoxConstraints(maxWidth: 300),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
         color: mine ? scheme.primary.withOpacity(0.16) : scheme.surface,

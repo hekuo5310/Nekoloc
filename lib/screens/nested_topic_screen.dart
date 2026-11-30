@@ -15,6 +15,7 @@ import '../widgets/post_body.dart';
 import '../widgets/poll_card.dart';
 import 'composer_screen.dart';
 import 'public_profile_screen.dart';
+import 'topic_detail_screen.dart';
 
 /// 线程视图（话题详情的主体）：回复按图中的层级显示，可按热门、最新、最早排序。
 /// 子回复较多的楼层可以继续展开，展开时只加载该楼的直接回复。
@@ -31,6 +32,12 @@ class NestedTopicView extends StatefulWidget {
   /// 非空时只读：不提供投票、回复、收藏等入口。
   final bool readOnly;
 
+  /// 线程加载 / 展开后回报当前已加载楼层的楼层号（供详情页上报阅读进度）。
+  final void Function(List<int> postNumbers)? onPostNumbers;
+
+  /// 显示在线程列表最前面的内容（话题头、红包、一楼）。
+  final Widget? header;
+
   const NestedTopicView({
     super.key,
     required this.topicId,
@@ -38,6 +45,8 @@ class NestedTopicView extends StatefulWidget {
     this.focusPostId,
     this.canReply = true,
     this.readOnly = false,
+    this.onPostNumbers,
+    this.header,
   });
 
   @override
@@ -57,6 +66,8 @@ class _NestedTopicViewState extends State<NestedTopicView> {
   final Set<int> _expanding = {};
   final Set<int> _voting = {};
   final Set<int> _bookmarking = {};
+  /// 每个投票自己的忙碌标记："postId:pollName"。
+  final Set<String> _pollBusy = {};
   /// 行 key：定位到某一楼时滚过去。
   final Map<int, GlobalKey> _rowKeys = {};
   int? _focusedPostId;
@@ -67,10 +78,27 @@ class _NestedTopicViewState extends State<NestedTopicView> {
 
   String get _slug => (widget.slug == null || widget.slug!.isEmpty) ? 'topic' : widget.slug!;
 
+  /// 线程里出现过的楼层号发生变化时通知详情页，用于阅读进度上报。
+  late final void Function(List<int> postNumbers)? _onSeen;
+
   @override
   void initState() {
     super.initState();
+    _onSeen = widget.onPostNumbers;
     _loadRoots(reset: true);
+  }
+
+  /// 把当前线程里所有楼层的楼层号回报给详情页。
+  void _reportNumbers() {
+    final callback = _onSeen;
+    if (callback == null) return;
+    final numbers = flattenNested(_roots)
+        .map((n) => n.post.postNumber)
+        .where((n) => n > 1)
+        .toSet()
+        .toList()
+      ..sort();
+    callback(numbers);
   }
 
   Future<void> _loadRoots({required bool reset}) async {
@@ -89,12 +117,16 @@ class _NestedTopicViewState extends State<NestedTopicView> {
             page: page,
           );
       if (!mounted) return;
+      final blocked = context.read<AppState>().blockedUsernames;
       setState(() {
         if (reset) _roots.clear();
-        _roots.addAll(r.roots.map((m) => NestedNode.fromJson(m)));
+        _roots.addAll(r.roots
+            .where((m) => !blocked.contains(m['username']?.toString()))
+            .map((m) => NestedNode.fromJson(m)));
         _page = page;
         _hasMore = r.hasMore;
       });
+      _reportNumbers();
       if (widget.focusPostId != null && _focusedPostId == null) {
         unawaited(_locate(widget.focusPostId!));
       }
@@ -124,8 +156,10 @@ class _NestedTopicViewState extends State<NestedTopicView> {
             page: page,
           );
       if (!mounted) return;
+      final blocked = context.read<AppState>().blockedUsernames;
       final seen = node.children.map((c) => c.post.id).toSet();
       final fresh = r.children
+          .where((m) => !blocked.contains(m['username']?.toString()))
           .map((m) => NestedNode.fromJson(m, depth: node.depth + 1))
           .where((c) => seen.add(c.post.id))
           .toList();
@@ -136,6 +170,7 @@ class _NestedTopicViewState extends State<NestedTopicView> {
             ? (node.moreCount - fresh.length).clamp(1, 1 << 30)
             : 0;
       });
+      _reportNumbers();
     } catch (e) {
       if (mounted) _toast('展开失败：${friendlyError(e)}');
     } finally {
@@ -150,13 +185,13 @@ class _NestedTopicViewState extends State<NestedTopicView> {
     _loadRoots(reset: true);
   }
 
-  /// 定位到某一楼：逐层展开直到目标出现，再滚动过去。
+  /// 定位到某一楼：先逐层展开子回复；仍未出现时继续取根回复的后续页。
   /// 线程接口只能按父楼层翻页，补不到时提示在完整话题中查看。
   Future<void> _locate(int postId) async {
     if (_focusing) return;
     _focusing = true;
     try {
-      for (var round = 0; round < 6; round++) {
+      for (var round = 0; round < 12; round++) {
         final found = flattenThread(_roots).any((r) => r.node.post.id == postId);
         if (found) {
           setState(() => _focusedPostId = postId);
@@ -178,10 +213,15 @@ class _NestedTopicViewState extends State<NestedTopicView> {
         final pending = flattenNested(_roots)
             .where((n) => n.moreCount > 0 && !_expanding.contains(n.post.id))
             .toList();
-        if (pending.isEmpty) break;
-        for (final node in pending.take(6)) {
-          await _expand(node);
+        if (pending.isNotEmpty) {
+          for (final node in pending.take(6)) {
+            await _expand(node);
+          }
+          continue;
         }
+        // 子回复里找不到：目标可能是还没加载的根回复。
+        if (!_hasMore || _busy) break;
+        await _loadRoots(reset: false);
       }
       if (mounted) _toast('该回复不在当前线程的已加载范围内');
     } finally {
@@ -252,6 +292,45 @@ class _NestedTopicViewState extends State<NestedTopicView> {
     if (ok == true && mounted) _loadRoots(reset: true);
   }
 
+  /// 投票与投票请求分开记录忙碌状态：投票中的楼层不阻塞其它操作，也不会重复提交。
+  Future<void> _pollVote(
+      NestedNode node, PostPoll poll, List<String>? options) async {
+    final app = context.read<AppState>();
+    if (!app.isLoggedIn) {
+      _toast('请先登录');
+      return;
+    }
+    final key = '${node.post.id}:${poll.name}';
+    if (_pollBusy.contains(key) || !poll.canVote) return;
+    if (options != null && !poll.validSelection(options.toSet())) {
+      _toast('请选择 ${poll.minimum}–${poll.maximum} 项');
+      return;
+    }
+    setState(() => _pollBusy.add(key));
+    try {
+      final result = options == null
+          ? await app.api.removePollVote(node.post.id, poll.name)
+          : await app.api.votePoll(node.post.id, poll.name, options);
+      if (!mounted) return;
+      if (result.poll == null || result.vote == null) {
+        await _loadRoots(reset: true);
+        return;
+      }
+      setState(() {
+        node.post = node.post.copyWith(
+          polls: node.post.polls
+              .map((item) => item.name == poll.name ? result.poll! : item)
+              .toList(),
+          pollsVotes: {...node.post.pollsVotes, poll.name: result.vote!},
+        );
+      });
+    } catch (e) {
+      _toast('投票操作失败：${friendlyError(e)}');
+    } finally {
+      if (mounted) setState(() => _pollBusy.remove(key));
+    }
+  }
+
   Future<void> _toggleBookmark(NestedNode node, PostActions actions) async {
     final id = node.post.id;
     if (_bookmarking.contains(id)) return;
@@ -282,134 +361,130 @@ class _NestedTopicViewState extends State<NestedTopicView> {
 
   @override
   Widget build(BuildContext context) {
-    final rows = flattenThread(_roots);
     final scheme = Theme.of(context).colorScheme;
+    final rows = flattenThread(_roots);
     final actions = PostActions(context, topicId: widget.topicId, slug: widget.slug);
 
-    Widget body;
-    if (_loading) {
-      body = const LoadingView();
-    } else if (_error != null && _roots.isEmpty) {
-      body = ErrorView(message: _error!, onRetry: () => _loadRoots(reset: true));
-    } else if (rows.isEmpty) {
-      body = const EmptyView(text: '还没有回复', icon: Icons.forum_outlined);
-    } else {
-      body = ListView.builder(
-        padding: const EdgeInsets.only(top: 4, bottom: 28),
-        itemCount: rows.length + (_hasMore ? 1 : 0),
-        itemBuilder: (context, i) {
-          if (i == rows.length) {
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              child: Center(
-                child: TextButton(
-                  onPressed: _busy ? null : () => _loadRoots(reset: false),
-                  child: Text(_busy ? '加载中…' : '加载更多回复'),
+    // 线程与话题头、一楼放在同一个滚动视图里，这样一楼很长时也能完整滚动，
+    // 不会把它挤在固定区域里被裁掉。
+    return CustomScrollView(
+      slivers: [
+          if (widget.header != null)
+            SliverToBoxAdapter(child: widget.header!),
+          SliverToBoxAdapter(child: _sortBar(scheme)),
+          if (_loading)
+            const SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.symmetric(vertical: 40),
+                child: LoadingView(width: 180),
+              ),
+            )
+          else if (_error != null && _roots.isEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 24),
+                child: ErrorView(
+                  message: _error!,
+                  onRetry: () => _loadRoots(reset: true),
                 ),
               ),
-            );
-          }
-          final row = rows[i];
-          final key = _rowKeys.putIfAbsent(row.node.post.id, GlobalKey.new);
-          return Container(
-            key: key,
-            color: _focusedPostId == row.node.post.id
-                ? Theme.of(context).colorScheme.primary.withOpacity(0.08)
-                : null,
-            child: _ThreadRowView(
-              row: row,
-              topicId: widget.topicId,
-              onExpand: () => _expand(row.node),
-              onVote: (direction) => _vote(row.node, direction),
-              onReply: () => _reply(row.node),
-              onMore: (action) => _onMore(action, row.node, actions),
-              onOpenProfile: (username) => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => PublicProfileScreen(username: username)),
-              ),
-              readOnly: widget.readOnly,
-              onPollVote: (poll, options) async {
-                final app = context.read<AppState>();
-                if (!app.isLoggedIn) {
-                  _toast('请先登录');
-                  return;
-                }
-                try {
-                  final result = options == null
-                      ? await app.api.removePollVote(row.node.post.id, poll.name)
-                      : await app.api.votePoll(row.node.post.id, poll.name, options);
-                  if (!mounted) return;
-                  if (result.poll == null || result.vote == null) {
-                    _loadRoots(reset: true);
-                    return;
-                  }
-                  setState(() {
-                    row.node.post = row.node.post.copyWith(
-                      polls: row.node.post.polls
-                          .map((item) => item.name == poll.name ? result.poll! : item)
-                          .toList(),
-                      pollsVotes: {...row.node.post.pollsVotes, poll.name: result.vote!},
-                    );
-                  });
-                } catch (e) {
-                  _toast('投票操作失败：${friendlyError(e)}');
-                }
+            )
+          else if (rows.isEmpty)
+            const SliverToBoxAdapter(
+              child: EmptyView(text: '还没有回复', icon: Icons.forum_outlined),
+            )
+          else ...[
+            SliverList.builder(
+              itemCount: rows.length,
+              itemBuilder: (context, i) {
+                final row = rows[i];
+                final key = _rowKeys.putIfAbsent(row.node.post.id, GlobalKey.new);
+                return Container(
+                  key: key,
+                  color: _focusedPostId == row.node.post.id
+                      ? scheme.primary.withOpacity(0.08)
+                      : null,
+                  child: _ThreadRowView(
+                    row: row,
+                    topicId: widget.topicId,
+                    onExpand: () => _expand(row.node),
+                    onVote: (direction) => _vote(row.node, direction),
+                    onReply: () => _reply(row.node),
+                    onMore: (action) => _onMore(action, row.node, actions),
+                    onOpenProfile: (username) => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => PublicProfileScreen(username: username)),
+                    ),
+                    readOnly: widget.readOnly,
+                    onPollVote: (poll, options) =>
+                        _pollVote(row.node, poll, options),
+                    voting: _voting.contains(row.node.post.id),
+                    expanding: _expanding.contains(row.node.post.id),
+                    pollBusy: _pollBusy,
+                  ),
+                );
               },
-              voting: _voting.contains(row.node.post.id),
-              expanding: _expanding.contains(row.node.post.id),
             ),
-          );
-        },
-      );
-    }
-
-    return Column(
-      children: [
-        SizedBox(
-          height: 40,
-          child: Row(
-            children: [
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  '全部回复',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: scheme.onSurfaceVariant,
+            if (_hasMore)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: Center(
+                    child: TextButton(
+                      onPressed: _busy ? null : () => _loadRoots(reset: false),
+                      child: Text(_busy ? '加载中…' : '加载更多回复'),
+                    ),
                   ),
                 ),
               ),
-              PopupMenuButton<String>(
-                tooltip: '排序',
-                onSelected: _changeSort,
-                itemBuilder: (_) => [
-                  for (final e in _sorts.entries)
-                    PopupMenuItem(
-                      value: e.key,
-                      child: Text(e.value, style: TextStyle(
-                        fontWeight:
-                            e.key == _sort ? FontWeight.w700 : FontWeight.normal,
-                      )),
-                    ),
-                ],
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 4, 12, 4),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.swap_vert, size: 17),
-                    const SizedBox(width: 3),
-                    Text(_sorts[_sort] ?? '',
-                        style: const TextStyle(fontSize: 12.5)),
-                  ]),
-                ),
-              ),
-            ],
-          ),
-        ),
-        Expanded(child: body),
+            const SliverToBoxAdapter(child: SizedBox(height: 24)),
+          ],
       ],
     );
   }
+
+  Widget _sortBar(ColorScheme scheme) => SizedBox(
+        height: 40,
+        child: Row(
+          children: [
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                '全部回复',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            PopupMenuButton<String>(
+              tooltip: '排序',
+              onSelected: _changeSort,
+              itemBuilder: (_) => [
+                for (final e in _sorts.entries)
+                  PopupMenuItem(
+                    value: e.key,
+                    child: Text(e.value, style: TextStyle(
+                      fontWeight:
+                          e.key == _sort ? FontWeight.w700 : FontWeight.normal,
+                    )),
+                  ),
+              ],
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 12, 4),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.swap_vert, size: 17),
+                  const SizedBox(width: 3),
+                  Text(_sorts[_sort] ?? '',
+                      style: const TextStyle(fontSize: 12.5)),
+                ]),
+              ),
+            ),
+          ],
+        ),
+      );
 }
 
 /// 一行线程：左侧连接线 + 头像 + 内容（图中的评论布局）。
@@ -424,6 +499,7 @@ class _ThreadRowView extends StatelessWidget {
   final bool readOnly;
   final bool voting;
   final bool expanding;
+  final Set<String> pollBusy;
   final void Function(PostPoll poll, List<String>? options) onPollVote;
 
   const _ThreadRowView({
@@ -437,6 +513,7 @@ class _ThreadRowView extends StatelessWidget {
     required this.readOnly,
     required this.voting,
     required this.expanding,
+    required this.pollBusy,
     required this.onPollVote,
   });
 
@@ -547,6 +624,12 @@ class _ThreadRowView extends StatelessWidget {
                             PostBody(
                               post: post,
                               topicId: topicId,
+                              onOpenTopic: (id) => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => TopicDetailScreen(topicId: id),
+                                ),
+                              ),
                             ),
                             if (!post.hidden)
                               for (final poll in post.polls)
@@ -554,7 +637,7 @@ class _ThreadRowView extends StatelessWidget {
                                   key: ValueKey('${post.id}:${poll.name}'),
                                   poll: poll,
                                   myVotes: post.pollsVotes[poll.name] ?? const [],
-                                  busy: voting,
+                                  busy: pollBusy.contains('${post.id}:${poll.name}'),
                                   loggedIn: context.watch<AppState>().isLoggedIn,
                                   onVote: (options) => onPollVote(poll, options),
                                   onRemove: () => onPollVote(poll, null),

@@ -1359,7 +1359,11 @@ class DiscourseApi {
       'offset': page * _threadPage,
       'limit': _threadPage,
     });
-    final roots = threadTree((d['posts'] as List?) ?? const []);
+    final roots = threadTree(
+      (d['posts'] as List?) ?? const [],
+      viewerId: _viewerId(),
+      canModerate: d['permissions'] is Map && (d['permissions'] as Map)['moderate'] == true,
+    );
     return (raw: d, roots: roots.cast<Map>(), hasMore: d['next_offset'] != null || d['has_more'] == true);
   }
 
@@ -1380,7 +1384,11 @@ class DiscourseApi {
     // 只取直接回复：深度最浅的那一层。
     final depths = posts.map((p) => toInt(p['depth']) ?? 1);
     final shallowest = depths.isEmpty ? 1 : depths.reduce(min);
-    final direct = threadTree(posts.where((p) => (toInt(p['depth']) ?? shallowest) >= shallowest).toList());
+    final direct = threadTree(
+      posts.where((p) => (toInt(p['depth']) ?? shallowest) >= shallowest).toList(),
+      viewerId: _viewerId(),
+      canModerate: d['permissions'] is Map && (d['permissions'] as Map)['moderate'] == true,
+    );
     return (children: direct.cast<Map>(), hasMore: next != null);
   }
 

@@ -97,6 +97,9 @@ void main() {
     expect(find.text('黄金会员'), findsOneWidget);
     expect(find.text('认证商家'), findsOneWidget);
 
+    // 回复数不含一楼（话题共 3 楼，即 2 条回复）。
+    expect(find.text('2 回复'), findsOneWidget);
+
     // 详情页不再有楼层分页/缺口补全按钮。
     expect(find.textContaining('加载中间楼层'), findsNothing);
     expect(find.textContaining('加载更多（已显示'), findsNothing);

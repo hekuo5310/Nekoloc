@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -7,6 +7,7 @@ import '../api/friendly_error.dart';
 import '../app_state.dart';
 import '../blocked_users.dart';
 import '../models.dart';
+import '../plugin_actions.dart';
 import '../theme.dart';
 import '../util.dart';
 import '../widgets/common.dart';
@@ -40,6 +41,8 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
   bool _notificationBusy = false;
   DateTime _openedAt = DateTime.now();
   DiscourseApi? _apiRef;
+  /// 线程里实际加载出来的楼层号（含后续页与展开的子回复），用于阅读进度上报。
+  final Set<int> _threadPostNumbers = {};
 
   @override
   void initState() {
@@ -62,10 +65,17 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
     if (d == null || api == null || d.posts.isEmpty) return;
     final totalMs = DateTime.now().difference(_openedAt).inMilliseconds;
     if (totalMs < 2000) return;
-    final per = (totalMs / d.posts.length).round().clamp(1000, 60000);
+    // 楼层号：首页楼层 + 线程里实际加载出来的回复。
+    final numbers = <int>{
+      for (final p in d.posts) p.postNumber,
+      ..._threadPostNumbers,
+    }.toList()
+      ..sort();
+    if (numbers.isEmpty) return;
+    final per = (totalMs / numbers.length).round().clamp(1000, 60000);
     final timings = <int, int>{};
-    for (final p in d.posts) {
-      timings[p.postNumber] = per;
+    for (final number in numbers) {
+      timings[number] = per;
     }
     api.postTimings(d.id, totalMs.clamp(0, 3600000), timings);
   }
@@ -160,6 +170,52 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
     } else if (action == 'delete') {
       if (await actions.delete(post) && mounted) Navigator.pop(context);
     }
+  }
+
+  /// 一楼投票：与线程里的回复共用同一套赞成 / 反对接口。
+  Future<void> _voteFirst(Post post, String direction) async {
+    final app = context.read<AppState>();
+    if (!app.isLoggedIn) {
+      _hint('请先登录');
+      return;
+    }
+    try {
+      final target = post.voteDirection == direction ? 'none' : direction;
+      final result = await app.api.castPostVote(post.id, target);
+      if (!mounted) return;
+      final d = _detail;
+      if (d == null) return;
+      final posts = d.posts.map((p) => p.id != post.id ? p : p.copyWith(
+        likeCount: toInt(result['like_count']) ?? p.likeCount,
+        likedByMe: result.containsKey('acted') ? result['acted'] == true : p.likedByMe,
+        voteScore: toInt(result['vote_score']) ?? p.voteScore,
+        voteDirection: result['vote_direction']?.toString() ?? target,
+        canVoteDown: result.containsKey('can_vote_down')
+            ? result['can_vote_down'] == true : p.canVoteDown,
+      )).toList();
+      setState(() => _detail = _copyWithPosts(d, posts));
+    } catch (e) {
+      _hint('投票失败：${friendlyError(e)}');
+    }
+  }
+
+  /// 参与抽奖：服务端返回最新的抽奖状态，只替换这一楼。
+  Future<void> _joinLottery(Post post) async {
+    final lottery = post.lottery;
+    if (lottery == null) return;
+    final d = _detail;
+    if (d == null) return;
+    final next = await showLotteryDialog(context, context.read<AppState>().api, lottery,
+        postId: post.id);
+    if (next == null || !mounted) return;
+    final latest = _detail;
+    if (latest == null) return;
+    final idx = latest.posts.indexWhere((p) => p.id == post.id);
+    if (idx < 0) return;
+    final posts = [...latest.posts];
+    posts[idx] = posts[idx].copyWith(lottery: next);
+    setState(() => _detail = _copyWithPosts(latest, posts));
+    _hint('已参与抽奖');
   }
 
   Future<void> _reply({int? replyToPostNumber, String? hint}) async {
@@ -313,41 +369,56 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
               ? ErrorView(message: _error!, onRetry: _load)
               : d == null
                   ? const EmptyView(text: '内容不存在')
-                  : Column(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
-                          child: _TopicHeader(detail: d),
-                        ),
-                        if (d.redEnvelope != null)
+                  : NestedTopicView(
+                      topicId: d.id,
+                      slug: d.slug,
+                      // 一楼由头部固定展示，线程里只需定位其余楼层。
+                      focusPostId: widget.initialPostId == first?.id
+                          ? null
+                          : widget.initialPostId,
+                      canReply: !d.closed && !d.archived && d.canReply,
+                      onPostNumbers: (numbers) {
+                        _threadPostNumbers
+                          ..clear()
+                          ..addAll(numbers);
+                      },
+                      // 话题头、红包与一楼作为线程列表的头部一起滚动，
+                      // 一楼很长时也能完整看到，不会把它裁在固定区域里。
+                      header: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
                           Padding(
-                            padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
-                            child: TopicRedEnvelopeBanner(envelope: d.redEnvelope!),
+                            padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
+                            child: _TopicHeader(detail: d),
                           ),
-                        if (first != null)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(10, 2, 10, 0),
-                            child: _FirstPost(
-                              post: first,
-                              detail: d,
-                              onReply: () => _reply(replyToPostNumber: first.postNumber,
-                                  hint: '回复 #${first.postNumber} ${first.username}'),
-                              onPollVote: (poll, options) => _pollVote(first, poll, options),
-                              onMenu: (action) => _firstPostAction(action, first),
+                          if (d.redEnvelope != null)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+                              child:
+                                  TopicRedEnvelopeBanner(envelope: d.redEnvelope!),
                             ),
-                          ),
-                        Expanded(
-                          child: NestedTopicView(
-                            topicId: d.id,
-                            slug: d.slug,
-                            // 一楼由上方固定展示，线程里只需定位其余楼层。
-                            focusPostId: widget.initialPostId == first?.id
-                                ? null
-                                : widget.initialPostId,
-                            canReply: !d.closed && !d.archived && d.canReply,
-                          ),
-                        ),
-                      ],
+                          if (first != null)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(10, 2, 10, 0),
+                              child: _FirstPost(
+                                post: first,
+                                detail: d,
+                                onReply: () =>
+                                    _reply(replyToPostNumber: first.postNumber,
+                                        hint:
+                                            '回复 #${first.postNumber} ${first.username}'),
+                                onPollVote: (poll, options) =>
+                                    _pollVote(first, poll, options),
+                                onMenu: (action) => _firstPostAction(action, first),
+                                onVote: (direction) => _voteFirst(first, direction),
+                                onLottery: first.lottery?.isOpen == true &&
+                                        context.read<AppState>().isLoggedIn
+                                    ? () => _joinLottery(first)
+                                    : null,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
     );
   }
@@ -384,7 +455,7 @@ class _TopicHeader extends StatelessWidget {
               const SizedBox(width: 12),
               Icon(Icons.chat_bubble_outline, size: 13, color: muted),
               const SizedBox(width: 3),
-              Text('${detail.postsCount} 回复',
+              Text('${detail.postsCount - 1 > 0 ? detail.postsCount - 1 : 0} 回复',
                   style: TextStyle(fontSize: 12, color: muted)),
               const SizedBox(width: 12),
               Icon(Icons.favorite_outline, size: 13, color: muted),
@@ -425,6 +496,8 @@ class _FirstPost extends StatelessWidget {
   final VoidCallback onReply;
   final void Function(PostPoll poll, List<String>? options) onPollVote;
   final ValueChanged<String> onMenu;
+  final ValueChanged<String> onVote;
+  final VoidCallback? onLottery;
 
   const _FirstPost({
     required this.post,
@@ -432,6 +505,8 @@ class _FirstPost extends StatelessWidget {
     required this.onReply,
     required this.onPollVote,
     required this.onMenu,
+    required this.onVote,
+    this.onLottery,
   });
 
   @override
@@ -531,8 +606,66 @@ class _FirstPost extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              PostBody(post: post, topicId: detail.id),
-              PostPluginStrip(post: post, onReward: null, onLottery: null),
+              PostBody(
+                post: post,
+                topicId: detail.id,
+                onOpenTopic: (id) => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => TopicDetailScreen(topicId: id)),
+                ),
+              ),
+              PostPluginStrip(
+                post: post,
+                onReward: null,
+                onLottery: onLottery,
+              ),
+              if (post.voteScore != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Row(children: [
+                    InkWell(
+                      onTap: () => onVote('up'),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(
+                            post.voteDirection == 'up'
+                                ? Icons.arrow_circle_up
+                                : Icons.arrow_circle_up_outlined,
+                            size: 17,
+                            color: post.voteDirection == 'up' ? scheme.primary : muted,
+                          ),
+                          if ((post.voteScore ?? 0) > 0) ...[
+                            const SizedBox(width: 4),
+                            Text('${post.voteScore}',
+                                style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: post.voteDirection == 'up'
+                                        ? scheme.primary
+                                        : muted)),
+                          ],
+                        ]),
+                      ),
+                    ),
+                    InkWell(
+                      onTap: !post.canVoteDown && post.voteDirection != 'down'
+                          ? null
+                          : () => onVote('down'),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                        child: Icon(
+                          post.voteDirection == 'down'
+                              ? Icons.arrow_circle_down
+                              : Icons.arrow_circle_down_outlined,
+                          size: 17,
+                          color: post.voteDirection == 'down' ? scheme.error : muted,
+                        ),
+                      ),
+                    ),
+                  ]),
+                ),
               if (!post.hidden)
                 for (final poll in post.polls)
                   PollCard(
