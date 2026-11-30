@@ -79,6 +79,29 @@ void main() {
     expect((children.first as Map)['reply_to_post_number'], 2);
   });
 
+  test('嵌套视图：自己的回复与版主保留编辑、删除权限', () {
+    final posts = [
+      {'id': 1, 'post_number': 2, 'author': 'bob', 'author_id': 4, 'depth': 1},
+      {'id': 2, 'post_number': 3, 'author': 'carol', 'author_id': 5, 'depth': 1},
+    ];
+    // 自己的回复：可编辑、可删除。
+    final mine = threadTree(posts, viewerId: 4).first;
+    expect(mine['can_edit'], isTrue);
+    expect(mine['can_delete'], isTrue);
+    // 别人的回复：默认不能。
+    final others = threadTree(posts, viewerId: 4)[1];
+    expect(others['can_edit'], isFalse);
+    expect(others['can_delete'], isFalse);
+    // 版主可以编辑别人的回复。
+    final moderated = threadTree(posts, viewerId: 4, canModerate: true)[1];
+    expect(moderated['can_edit'], isTrue);
+    expect(moderated['can_delete'], isTrue);
+    // 未登录时都不能。
+    final anon = threadTree(posts).first;
+    expect(anon['can_edit'], isFalse);
+    expect(anon['can_delete'], isFalse);
+  });
+
   test('投票：选项 id 转为字符串，已选的记入 pollsVotes', () {
     final polls = fixture('polls_59.json')['polls'] as List;
     final poll = pollFrom(polls.first as Map);

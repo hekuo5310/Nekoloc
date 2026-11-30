@@ -9,6 +9,9 @@ import '../api/discourse_api.dart';
 import '../api/friendly_error.dart';
 import '../app_state.dart';
 import '../chat_models.dart';
+import '../util.dart';
+import '../widgets/common.dart';
+import '../widgets/neko_ui.dart';
 
 /// 聊天频道列表：公开频道与私聊分开显示。
 class ChatChannelsScreen extends StatefulWidget {
@@ -373,14 +376,14 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
         children: [
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const LoadingView()
                 : _error != null && _messages.isEmpty
                     ? Center(child: Text(_error!))
                     : _messages.isEmpty
                         ? const Center(child: Text('还没有消息'))
                         : ListView.builder(
                             controller: _scroll,
-                            padding: const EdgeInsets.all(12),
+                            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                             itemCount: _messages.length,
                             itemBuilder: (context, i) {
                               final m = _messages[i];
@@ -389,20 +392,23 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  if (!mine && m.user != null)
-                                    Text(m.user!.username,
-                                        style: const TextStyle(
-                                            fontSize: 11, fontWeight: FontWeight.w600)),
                                   if (m.deleted)
-                                    const Text('（消息已删除）',
-                                        style: TextStyle(fontStyle: FontStyle.italic))
+                                    Text('（消息已删除）',
+                                        style: TextStyle(
+                                            fontStyle: FontStyle.italic,
+                                            fontSize: 12.5,
+                                            color: scheme.onSurfaceVariant))
                                   else ...[
-                                    if (m.text.isNotEmpty) Text(m.text),
+                                    if (m.text.isNotEmpty)
+                                      Text(m.text,
+                                          style: const TextStyle(
+                                              fontSize: 13.5, height: 1.35)),
                                     for (final url in m.imageUrls)
                                       Padding(
                                         padding: const EdgeInsets.only(top: 6),
                                         child: ClipRRect(
-                                          borderRadius: BorderRadius.circular(8),
+                                          borderRadius:
+                                              BorderRadius.circular(10),
                                           child: CachedNetworkImage(
                                             imageUrl: _absolute(url),
                                             width: 220,
@@ -411,22 +417,76 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
                                         ),
                                       ),
                                   ],
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    timeAgo(m.createdAt),
+                                    style: TextStyle(
+                                        fontSize: 10,
+                                        color: scheme.onSurfaceVariant),
+                                  ),
                                 ],
                               );
-                              return Align(
-                                alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-                                child: GestureDetector(
-                                  onLongPress: (mine && !m.deleted) ? () => _onLongPress(m) : null,
-                                  child: Container(
-                                    margin: const EdgeInsets.symmetric(vertical: 4),
-                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                    constraints: const BoxConstraints(maxWidth: 300),
-                                    decoration: BoxDecoration(
-                                      color: mine ? scheme.primaryContainer : scheme.surfaceContainerHighest,
-                                      borderRadius: BorderRadius.circular(12),
+                              final avatar = m.user != null && !mine
+                                  ? Padding(
+                                      padding: const EdgeInsets.only(right: 7),
+                                      child: Container(
+                                        width: 30,
+                                        height: 30,
+                                        alignment: Alignment.center,
+                                        decoration: BoxDecoration(
+                                          color: scheme.primary.withOpacity(0.16),
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: Text(
+                                          (m.user!.username.isEmpty
+                                                  ? '?'
+                                                  : m.user!.username[0])
+                                              .toUpperCase(),
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                            color: scheme.primary,
+                                          ),
+                                        ),
+                                      ),
+                                    )
+                                  : null;
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 3),
+                                child: Row(
+                                  mainAxisAlignment: mine
+                                      ? MainAxisAlignment.end
+                                      : MainAxisAlignment.start,
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    if (avatar != null) avatar,
+                                    Flexible(
+                                      child: GestureDetector(
+                                        onLongPress: (mine && !m.deleted)
+                                            ? () => _onLongPress(m)
+                                            : null,
+                                        child: NekoChatBubble(
+                                            mine: mine, child: bubble),
+                                      ),
                                     ),
-                                    child: bubble,
-                                  ),
+                                    if (mine)
+                                      Padding(
+                                        padding: const EdgeInsets.only(left: 6),
+                                        child: Container(
+                                          width: 30,
+                                          height: 30,
+                                          alignment: Alignment.center,
+                                          decoration: BoxDecoration(
+                                            color:
+                                                scheme.surfaceContainerHighest,
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: Icon(Icons.person_outline,
+                                              size: 17,
+                                              color: scheme.onSurfaceVariant),
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               );
                             },
@@ -434,30 +494,65 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
           ),
           SafeArea(
             top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(4, 4, 12, 8),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+              decoration: BoxDecoration(
+                color: scheme.surface,
+                border: Border(
+                  top: BorderSide(
+                    color: scheme.outlineVariant.withOpacity(0.4),
+                    width: 0.8,
+                  ),
+                ),
+              ),
               child: Row(
                 children: [
                   IconButton(
                     tooltip: '发送图片',
                     onPressed: _sending ? null : _attachImage,
-                    icon: const Icon(Icons.image_outlined),
+                    icon: const Icon(Icons.attach_file, size: 21),
                   ),
                   Expanded(
                     child: TextField(
                       controller: _input,
                       minLines: 1,
                       maxLines: 4,
-                      decoration: const InputDecoration(hintText: '发送消息…', isDense: true),
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => _sending ? null : _send(),
+                      decoration: InputDecoration(
+                        hintText: '发送消息…',
+                        isDense: true,
+                        filled: true,
+                        fillColor: scheme.surfaceContainerHighest,
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 10),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(18),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  IconButton(
-                    onPressed: _sending ? null : () => _send(),
-                    icon: _sending
-                        ? const SizedBox(
-                            width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.send),
+                  const SizedBox(width: 6),
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: scheme.primary,
+                      shape: BoxShape.circle,
+                    ),
+                    child: IconButton(
+                      padding: EdgeInsets.zero,
+                      tooltip: '发送',
+                      onPressed: _sending ? null : () => _send(),
+                      icon: _sending
+                          ? const SizedBox(
+                              width: 17,
+                              height: 17,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: Colors.white))
+                          : const Icon(Icons.send, size: 18, color: Colors.white),
+                    ),
                   ),
                 ],
               ),

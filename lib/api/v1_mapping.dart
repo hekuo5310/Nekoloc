@@ -124,6 +124,8 @@ Post postFrom(Map p, {int? topicId, int? viewerId, bool canModerate = false}) {
     topicId: topicId ?? _i(p['topic_id']),
     username: _s(p['author']) ?? '',
     avatarTemplate: _s(p['author_avatar']),
+    authorTitle: _s(p['author_title']),
+    authorGroup: AuthorGroup.fromJson(p['author_group']),
     cooked: _s(p['html']) ?? '',
     createdAt: toDate(p['created_at']),
     likeCount: up,
@@ -195,7 +197,14 @@ TopicDetail topicDetailFrom(
 ///
 /// 新接口按先序列表给出每层的 depth，而不是嵌套结构：深度变大是上一条的子回复，
 /// 变小则回到更早的祖先。
-List<Map<String, dynamic>> threadTree(List posts) {
+///
+/// [viewerId] 为当前用户 id（未登录为 null），[canModerate] 来自话题的 permissions.moderate。
+/// 代入这两项才能像 [postFrom] 一样算出自己 / 版主的编辑与删除权限。
+List<Map<String, dynamic>> threadTree(
+  List posts, {
+  int? viewerId,
+  bool canModerate = false,
+}) {
   final roots = <Map<String, dynamic>>[];
   final stack = <(int, Map<String, dynamic>)>[];
   final depths = posts.map((p) => _i(_m(p)['depth']) ?? 1);
@@ -204,15 +213,32 @@ List<Map<String, dynamic>> threadTree(List posts) {
     final p = _m(raw);
     if (_s(p['kind']) == 'action') continue;
     final depth = _i(p['depth']) ?? base;
+    final deleted = _b(p['deleted']);
+    final yours = viewerId != null && _i(p['author_id']) == viewerId;
+    final canDelete = !deleted &&
+        ((p['can_delete'] is bool && p['can_delete'] as bool) || yours ||
+            (canModerate &&
+                p['can_delete'] is! bool &&
+                (_i(p['post_number']) ?? 1) > 1));
     final node = <String, dynamic>{
       'id': _i(p['id']) ?? 0,
       'post_number': _i(p['post_number']) ?? 1,
       'username': _s(p['author']) ?? '',
       'avatar_template': _s(p['author_avatar']),
+      'author_title': _s(p['author_title']),
+      'author_group': p['author_group'],
       'cooked': _s(p['html']) ?? '',
       'created_at': _s(p['created_at']),
       'like_count': _i(p['upvotes']) ?? 0,
-      'hidden': _b(p['hidden']) || _b(p['deleted']),
+      'vote_score': (_i(p['upvotes']) ?? 0) - (_i(p['downvotes']) ?? 0),
+      'vote_direction': voteDirectionOf(_i(p['viewer_vote']) ?? 0),
+      'can_vote_down': viewerId != null,
+      'can_edit': p['can_edit'] is bool
+          ? p['can_edit'] as bool
+          : ((yours || canModerate) && !deleted),
+      'can_delete': canDelete,
+      'bookmarked': _b(p['viewer_bookmarked']),
+      'hidden': _b(p['hidden']) || deleted,
       'reply_to_post_number': _i(p['reply_to_post_number']),
       'direct_reply_count': _i(p['replies']) ?? _i(p['reply_count']) ?? 0,
       'children': <Map<String, dynamic>>[],

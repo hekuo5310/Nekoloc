@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../api/friendly_error.dart';
 import '../app_state.dart';
 import '../chat_models.dart';
+import '../util.dart';
 import '../widgets/common.dart';
 import 'chat_screen.dart';
 
@@ -147,44 +148,124 @@ class MessagesScreenState extends State<MessagesScreen> with AutomaticKeepAliveC
                   ? const EmptyView(text: '暂无私信', icon: Icons.mail_outline)
                   : RefreshIndicator(
                       onRefresh: _load,
-                      child: ListView.separated(
+                      child: ListView.builder(
                         physics: const AlwaysScrollableScrollPhysics(),
                         itemCount: _chats.length,
-                        separatorBuilder: (_, __) => const Divider(height: 1, indent: 66, endIndent: 12),
                         itemBuilder: (context, i) {
                           final c = _chats[i];
-                          return ListTile(
-                            leading: c.isGroup
-                                ? const CircleAvatar(child: Icon(Icons.group_outlined))
-                                : UserAvatar(avatarTemplate: null, username: c.directUsername ?? c.title, size: 42),
-                            title: Text(
-                              c.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: c.unreadCount > 0 ? FontWeight.w700 : FontWeight.w600,
-                              ),
-                            ),
-                            subtitle: (c.lastExcerpt ?? '').isNotEmpty
-                                ? Text(c.lastExcerpt!,
-                                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5))
-                                : null,
-                            trailing: c.unreadCount > 0
-                                ? CircleAvatar(
-                                    radius: 10,
-                                    backgroundColor: scheme.primary,
-                                    child: Text('${c.unreadCount}',
-                                        style: TextStyle(fontSize: 11, color: scheme.onPrimary)),
-                                  )
-                                : (c.muted ? Icon(Icons.notifications_off_outlined, size: 16, color: scheme.onSurfaceVariant) : null),
+                          final unread = c.unreadCount;
+                          return InkWell(
                             onTap: () async {
                               await Navigator.push(
                                 context,
-                                MaterialPageRoute(builder: (_) => ChatConversationScreen(channel: c)),
+                                MaterialPageRoute(
+                                    builder: (_) => ChatConversationScreen(channel: c)),
                               );
                               _load(quiet: true);
                             },
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
+                              child: Row(
+                                children: [
+                                  if (c.isGroup)
+                                    Container(
+                                      width: 48,
+                                      height: 48,
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: scheme.primary.withOpacity(0.14),
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: Icon(Icons.group_outlined,
+                                          size: 24, color: scheme.primary),
+                                    )
+                                  else
+                                    UserAvatar(
+                                      avatarTemplate: null,
+                                      username: c.directUsername ?? c.title,
+                                      size: 48,
+                                    ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(children: [
+                                          Expanded(
+                                            child: Text(
+                                              c.title,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 14.5,
+                                                fontWeight: unread > 0
+                                                    ? FontWeight.w700
+                                                    : FontWeight.w500,
+                                              ),
+                                            ),
+                                          ),
+                                          if (c.muted)
+                                            Icon(Icons.notifications_off_outlined,
+                                                size: 15,
+                                                color: scheme.onSurfaceVariant),
+                                          if (c.lastMessageAt != null)
+                                            Padding(
+                                              padding:
+                                                  const EdgeInsets.only(left: 6),
+                                              child: Text(
+                                                timeAgo(c.lastMessageAt),
+                                                style: TextStyle(
+                                                    fontSize: 11,
+                                                    color: scheme
+                                                        .onSurfaceVariant),
+                                              ),
+                                            ),
+                                        ]),
+                                        if ((c.lastExcerpt ?? '').isNotEmpty) ...[
+                                          const SizedBox(height: 2),
+                                          Row(children: [
+                                            Expanded(
+                                              child: Text(
+                                                c.lastExcerpt!,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 12.5,
+                                                  color: unread > 0
+                                                      ? scheme.onSurface
+                                                      : scheme.onSurfaceVariant,
+                                                ),
+                                              ),
+                                            ),
+                                            if (unread > 0)
+                                              Container(
+                                                margin:
+                                                    const EdgeInsets.only(left: 8),
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 7, vertical: 2),
+                                                decoration: BoxDecoration(
+                                                  color: scheme.primary,
+                                                  borderRadius:
+                                                      BorderRadius.circular(10),
+                                                ),
+                                                child: Text(
+                                                  unread > 99 ? '99+' : '$unread',
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: scheme.onPrimary,
+                                                  ),
+                                                ),
+                                              ),
+                                          ]),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           );
                         },
                       ),

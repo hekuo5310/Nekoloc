@@ -5,7 +5,6 @@ import '../api/discourse_api.dart';
 import '../app_state.dart';
 import 'password_reset_screen.dart';
 import 'signup_screen.dart';
-import '../theme.dart';
 import '../api/friendly_error.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -120,40 +119,39 @@ class _LoginScreenState extends State<LoginScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const SizedBox(height: 28),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(20),
+                  const SizedBox(height: 20),
+                  Center(
+                    child: Container(
+                      width: 96,
+                      height: 96,
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHighest.withOpacity(0.6),
+                        shape: BoxShape.circle,
+                      ),
+                      alignment: Alignment.center,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(24),
                         child: Image.asset('assets/icon/app_icon.png',
-                            width: 76, height: 76),
+                            width: 68, height: 68),
                       ),
-                      const SizedBox(width: 16),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Nekoloc',
-                              style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 1.2,
-                                  color: scheme.primary)),
-                          const SizedBox(height: 2),
-                          Text(siteTitle,
-                              style: const TextStyle(
-                                  fontSize: 26, fontWeight: FontWeight.w800)),
-                          const SizedBox(height: 4),
-                          Text(
-                            siteDesc,
-                            style: TextStyle(
-                                fontSize: 12.5, color: scheme.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                    ],
+                    ),
                   ),
-                  const SizedBox(height: 36),
+                  const SizedBox(height: 14),
+                  Center(
+                    child: Text(siteTitle,
+                        style: const TextStyle(
+                            fontSize: 24, fontWeight: FontWeight.w800)),
+                  ),
+                  const SizedBox(height: 4),
+                  Center(
+                    child: Text(
+                      siteDesc,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                          fontSize: 12.5, color: scheme.onSurfaceVariant),
+                    ),
+                  ),
+                  const SizedBox(height: 26),
                   TextField(
                     controller: _loginCtrl,
                     autofillHints: const [AutofillHints.username],
@@ -163,7 +161,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       prefixIcon: Icon(Icons.person_outline),
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
                   TextField(
                     controller: _pwdCtrl,
                     obscureText: _obscure,
@@ -183,7 +181,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     duration: const Duration(milliseconds: 200),
                     child: _showTotp
                         ? Padding(
-                            padding: const EdgeInsets.only(top: 14),
+                            padding: const EdgeInsets.only(top: 12),
                             child: TextField(
                               controller: _totpCtrl,
                               keyboardType: TextInputType.number,
@@ -212,7 +210,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: scheme.errorContainer.withOpacity(0.35),
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
                         _error!,
@@ -229,20 +227,28 @@ class _LoginScreenState extends State<LoginScreen> {
                           label: const Text('改用浏览器登录'),
                         ),
                       ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
                   ],
-                  const SizedBox(height: 6),
-                  FilledButton(
-                    onPressed: _busy ? null : _submit,
-                    style: FilledButton.styleFrom(
-                        backgroundColor: scheme.primary),
-                    child: _busy
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                                strokeWidth: 2.2, color: Colors.white))
-                        : const Text('登录'),
+                  const SizedBox(height: 4),
+                  SizedBox(
+                    height: 48,
+                    child: FilledButton(
+                      onPressed: _busy ? null : _submit,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: scheme.primary,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14)),
+                      ),
+                      child: _busy
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2.2, color: Colors.white))
+                          : const Text('登录',
+                              style: TextStyle(
+                                  fontSize: 15, fontWeight: FontWeight.w700)),
+                    ),
                   ),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -252,7 +258,8 @@ class _LoginScreenState extends State<LoginScreen> {
                             MaterialPageRoute(builder: (_) => const SignupScreen())),
                         child: const Text('注册新账号'),
                       ),
-                      const Text('·'),
+                      Text('·',
+                          style: TextStyle(color: scheme.onSurfaceVariant)),
                       TextButton(
                         onPressed: () => Navigator.push(context,
                             MaterialPageRoute(builder: (_) => const PasswordResetScreen())),
@@ -260,29 +267,39 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 10),
                   Row(
                     children: [
-                      const Expanded(child: Divider()),
+                      Expanded(
+                        child: Divider(
+                            color: scheme.outlineVariant.withOpacity(0.5)),
+                      ),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         child: Text('或',
                             style: TextStyle(
                                 fontSize: 12, color: scheme.onSurfaceVariant)),
                       ),
-                      const Expanded(child: Divider()),
+                      Expanded(
+                        child: Divider(
+                            color: scheme.outlineVariant.withOpacity(0.5)),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 14),
-                  OutlinedButton.icon(
-                    onPressed: _busy ? null : _browserLogin,
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 13),
-                      side: BorderSide(color: scheme.primary.withOpacity(0.5)),
-                      foregroundColor: scheme.primary,
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 48,
+                    child: OutlinedButton.icon(
+                      onPressed: _busy ? null : _browserLogin,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: scheme.primary,
+                        side: BorderSide(color: scheme.primary.withOpacity(0.45)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14)),
+                      ),
+                      icon: const Icon(Icons.open_in_browser, size: 19),
+                      label: const Text('浏览器登录'),
                     ),
-                    icon: const Icon(Icons.open_in_browser, size: 19),
-                    label: const Text('浏览器登录'),
                   ),
                   const SizedBox(height: 10),
                   Text(
@@ -295,14 +312,14 @@ class _LoginScreenState extends State<LoginScreen> {
                         color: scheme.onSurfaceVariant.withOpacity(0.85),
                         height: 1.6),
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 16),
                   Container(
                     alignment: Alignment.center,
                     padding:
                         const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     decoration: BoxDecoration(
-                      color: NL.orangeDark.withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(8),
+                      color: scheme.secondary.withOpacity(0.10),
+                      borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
                       'Nekoloc 为社区第三方开源客户端，与 NodeLoc 官方无关',

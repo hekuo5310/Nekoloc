@@ -168,55 +168,91 @@ class NotificationsScreenState extends State<NotificationsScreen>
                   ? const EmptyView(text: '暂无通知')
                   : RefreshIndicator(
                       onRefresh: _load,
-                      child: ListView.separated(
+                      child: ListView.builder(
                         physics: const AlwaysScrollableScrollPhysics(),
                         itemCount: _items!.length,
-                        separatorBuilder: (_, __) =>
-                            const Divider(height: 1, indent: 62, endIndent: 12),
                         itemBuilder: (context, i) {
                           final n = _items![i];
-                          return ListTile(
-                            leading: Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: n.read
-                                    ? scheme.surfaceContainerHighest
-                                        .withOpacity(0.6)
-                                    : scheme.primary.withOpacity(0.16),
-                              ),
-                              child: Icon(
-                                _iconFor(n.type),
-                                size: 19,
-                                color: n.read
-                                    ? scheme.onSurfaceVariant
-                                    : scheme.primary,
-                              ),
-                            ),
-                            title: Text(
-                              _titleFor(n),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight:
-                                    n.read ? FontWeight.w500 : FontWeight.w700,
-                              ),
-                            ),
-                            subtitle: Text(
-                              _subtitleFor(n),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 12.5),
-                            ),
-                          trailing: Text(
-                            timeAgo(n.createdAt),
-                            style: TextStyle(
-                                fontSize: 11.5,
-                                color: scheme.onSurfaceVariant),
-                          ),
+                          return InkWell(
                             onTap: () => _onTap(n),
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Container(
+                                    width: 46,
+                                    height: 46,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: n.read
+                                          ? scheme.surfaceContainerHighest
+                                              .withOpacity(0.7)
+                                          : scheme.primary.withOpacity(0.16),
+                                    ),
+                                    child: Icon(
+                                      _iconFor(n.type),
+                                      size: 21,
+                                      color: n.read
+                                          ? scheme.onSurfaceVariant
+                                          : scheme.primary,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(children: [
+                                          Expanded(
+                                            child: Text(
+                                              _titleFor(n),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: n.read
+                                                    ? FontWeight.w500
+                                                    : FontWeight.w700,
+                                              ),
+                                            ),
+                                          ),
+                                          if (!n.read)
+                                            Container(
+                                              width: 8,
+                                              height: 8,
+                                              margin:
+                                                  const EdgeInsets.only(left: 6),
+                                              decoration: BoxDecoration(
+                                                color: scheme.primary,
+                                                shape: BoxShape.circle,
+                                              ),
+                                            ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            timeAgo(n.createdAt),
+                                            style: TextStyle(
+                                                fontSize: 11,
+                                                color: scheme.onSurfaceVariant),
+                                          ),
+                                        ]),
+                                        if (_subtitleFor(n).isNotEmpty) ...[
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            _subtitleFor(n),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                                fontSize: 12.5,
+                                                color: scheme.onSurfaceVariant),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           );
                         },
                       ),

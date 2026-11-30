@@ -10,16 +10,20 @@ import 'package:nodeloc_app/screens/topic_detail_screen.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// 话题 3 共 12 楼，每页 4 楼；按 `after` 返回之后的楼层。
+/// 话题 3 共 3 楼：一楼（楼主）+ 两条回复，其中一条是子回复。
+/// 话题详情改为 Nekogram 线程后，详情页只取一楼，回复由 thread 接口提供。
 class _FakeTopic implements HttpClientAdapter {
   final List<String> requests = [];
 
-  Map<String, dynamic> _post(int n) => {
+  Map<String, dynamic> _post(int n, {int? replyTo}) => {
         'id': 100 + n,
         'post_number': n,
         'author': 'user$n',
         'author_id': n,
+        'author_title': n == 2 ? '认证商家' : null,
+        'author_group': n == 3 ? {'name': 'gold', 'label': '黄金会员', 'color': 'b7791f'} : null,
         'html': '<p>第 $n 楼</p>',
+        if (replyTo != null) 'reply_to_post_number': replyTo,
       };
 
   @override
@@ -29,17 +33,26 @@ class _FakeTopic implements HttpClientAdapter {
     Object body;
     var status = 200;
     if (uri.path == '/api/v1/topics/3') {
-      final after = int.tryParse(uri.queryParameters['after'] ?? '') ?? 0;
-      // 首页只给两楼，制造“定位到 #10 时中间缺 3–9 楼”的情形。
-      final last = after == 0 ? 2 : (after + 4).clamp(0, 12);
       body = {
-        'topic': {'id': 3, 'title': '缺口话题', 'reply_count': 11},
-        'posts': [for (var n = after + 1; n <= last; n++) _post(n)],
-        'next_after': last < 12 ? last : null,
+        'topic': {'id': 3, 'title': '线程话题', 'reply_count': 2},
+        'posts': [_post(1)],
+        'next_after': null,
         'permissions': {'reply': true},
+      };
+    } else if (uri.path == '/api/v1/topics/3/thread') {
+      // 楼层 2 是根回复，楼层 3 是它的子回复（depth 2）。
+      body = {
+        'posts': [
+          {..._post(2), 'depth': 1, 'replies': 1},
+          {..._post(3, replyTo: 2), 'depth': 2, 'replies': 0},
+        ],
+        'next_offset': null,
       };
     } else if (uri.path == '/api/v1/nodes') {
       body = {'nodes': []};
+    } else if (uri.path == '/api/v1/topics/3/red-envelope') {
+      status = 404;
+      body = {'error': {'code': 'not_found', 'message': '不存在'}};
     } else {
       status = 404;
       body = {'error': {'code': 'not_found', 'message': '不存在'}};
@@ -54,8 +67,8 @@ class _FakeTopic implements HttpClientAdapter {
 }
 
 void main() {
-  testWidgets('定位到远处楼层后，「加载中间楼层」逐页补齐直到接上目标楼层', (tester) async {
-    tester.view.physicalSize = const Size(800, 6000);
+  testWidgets('话题详情：一楼 + 线程式回复，子回复带层级与作者徽章', (tester) async {
+    tester.view.physicalSize = const Size(900, 6000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues({});
@@ -70,34 +83,26 @@ void main() {
 
     await tester.pumpWidget(ChangeNotifierProvider.value(
       value: app,
-      child: const MaterialApp(home: TopicDetailScreen(topicId: 3, initialPostNumber: 10)),
+      child: const MaterialApp(home: TopicDetailScreen(topicId: 3)),
     ));
     await tester.pumpAndSettle();
 
-    // 先只显示定位到的楼层。
-    expect(find.text('已定位到 #10'), findsOneWidget);
-    await tester.tap(find.text('查看完整话题'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('加载中间楼层（#3 – #9）'), findsOneWidget);
+    // 一楼与两条回复都在，且只出现一次。
+    expect(find.textContaining('第 1 楼', findRichText: true), findsOneWidget);
     expect(find.textContaining('第 2 楼', findRichText: true), findsOneWidget);
-    expect(find.textContaining('第 3 楼', findRichText: true), findsNothing);
-    expect(find.textContaining('第 10 楼', findRichText: true), findsOneWidget);
+    expect(find.textContaining('第 3 楼', findRichText: true), findsOneWidget);
 
-    await tester.tap(find.text('加载中间楼层（#3 – #9）'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('第 6 楼', findRichText: true), findsOneWidget);
-    expect(find.text('加载中间楼层（#7 – #9）'), findsOneWidget);
+    // 徽章来自站点字段，而不是编造。
+    expect(find.text('楼主'), findsOneWidget);
+    expect(find.text('黄金会员'), findsOneWidget);
+    expect(find.text('认证商家'), findsOneWidget);
 
-    await tester.tap(find.text('加载中间楼层（#7 – #9）'));
-    await tester.pumpAndSettle();
-    for (final n in [7, 8, 9]) {
-      expect(find.textContaining('第 $n 楼', findRichText: true), findsOneWidget);
-    }
+    // 回复数不含一楼（话题共 3 楼，即 2 条回复）。
+    expect(find.text('2 回复'), findsOneWidget);
+
+    // 详情页不再有楼层分页/缺口补全按钮。
     expect(find.textContaining('加载中间楼层'), findsNothing);
-    // 每楼只出现一次，没有重复。
-    expect(find.textContaining('第 10 楼', findRichText: true), findsOneWidget);
-    expect(fake.requests.where((r) => r.contains('after=2')), hasLength(1));
-    expect(fake.requests.where((r) => r.contains('after=6')), hasLength(1));
+    expect(find.textContaining('加载更多（已显示'), findsNothing);
+    expect(fake.requests.where((r) => r.startsWith('/api/v1/topics/3/thread')), hasLength(1));
   });
 }

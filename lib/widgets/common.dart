@@ -89,7 +89,7 @@ class CategoryBadge extends StatelessWidget {
   }
 }
 
-/// 话题列表卡片
+/// 话题列表行（Nekogram 形态）：头像 + 标题 + 摘要 + 元信息，无卡片容器。
 class TopicTile extends StatelessWidget {
   final Topic topic;
   final Map<int, UserBrief> users;
@@ -110,125 +110,126 @@ class TopicTile extends StatelessWidget {
     final muted = scheme.onSurfaceVariant;
     final cat = categories?[topic.categoryId];
 
-    final posterAvatars = <Widget>[];
-    for (final p in topic.posters.take(4)) {
+    UserBrief? firstPoster;
+    UserBrief? latestPoster;
+    for (final p in topic.posters) {
       final u = users[p.userId];
       if (u == null) continue;
-      posterAvatars.add(Padding(
-        padding: const EdgeInsets.only(right: 5),
-        child: Container(
-          decoration: p.isLatest
-              ? BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: scheme.primary, width: 1.6),
-                )
-              : null,
-          child: UserAvatar(
-            avatarTemplate: u.avatarTemplate,
-            username: u.username,
-            size: 24,
-          ),
-        ),
-      ));
+      firstPoster ??= u;
+      if (p.isLatest) latestPoster = u;
     }
+    final avatarOwner = latestPoster ?? firstPoster;
 
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+    final replies = topic.postsCount - 1 > 0 ? topic.postsCount - 1 : 0;
+
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            UserAvatar(
+              avatarTemplate: avatarOwner?.avatarTemplate,
+              username: avatarOwner?.username ?? '',
+              size: 46,
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Text(
-                      topic.title.replaceAll(RegExp(r'<[^>]*>'), ''),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          topic.title.replaceAll(RegExp(r'<[^>]*>'), ''),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            height: 1.3,
+                            fontWeight: topic.unseen
+                                ? FontWeight.w700
+                                : FontWeight.w600,
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                      ),
+                      if (topic.pinned)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 6, top: 2),
+                          child: Icon(Icons.push_pin,
+                              size: 14, color: scheme.secondary),
+                        )
+                      else if (topic.closed || topic.archived)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 6, top: 2),
+                          child: Icon(Icons.lock,
+                              size: 14, color: muted.withOpacity(0.7)),
+                        ),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 8, top: 1),
+                        child: Text(
+                          timeAgo(topic.bumpedAt ??
+                              topic.lastPostedAt ??
+                              topic.createdAt),
+                          style: TextStyle(fontSize: 11, color: muted),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (topic.excerpt != null && topic.excerpt!.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      topic.excerpt!,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 15.5,
-                        height: 1.35,
-                        fontWeight:
-                            topic.unseen ? FontWeight.w700 : FontWeight.w600,
-                        color: scheme.onSurface,
-                      ),
+                      style: TextStyle(fontSize: 12.5, height: 1.35, color: muted),
                     ),
-                  ),
-                  if (topic.pinned)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 6, top: 2),
-                      child: Icon(Icons.push_pin,
-                          size: 14, color: scheme.secondary),
-                    )
-                  else if (topic.closed || topic.archived)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 6, top: 2),
-                      child: Icon(Icons.lock,
-                          size: 14, color: muted.withOpacity(0.7)),
-                    ),
-                ],
-              ),
-              if (topic.excerpt != null && topic.excerpt!.isNotEmpty) ...[
-                const SizedBox(height: 5),
-                Text(
-                  topic.excerpt!,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 13, height: 1.4, color: muted),
-                ),
-              ],
-              const SizedBox(height: 9),
-              Row(
-                children: [
-                  if (cat != null) ...[
-                    CategoryBadge(category: cat),
-                    const SizedBox(width: 8),
                   ],
-                  Icon(Icons.chat_bubble_outline,
-                      size: 13, color: muted.withOpacity(0.85)),
-                  const SizedBox(width: 3),
-                  Text('${topic.postsCount - 1 > 0 ? topic.postsCount - 1 : 0}',
-                      style: TextStyle(fontSize: 12, color: muted)),
-                  const SizedBox(width: 10),
-                  Icon(Icons.visibility,
-                      size: 13, color: muted.withOpacity(0.85)),
-                  const SizedBox(width: 3),
-                  Text(compactNumber(topic.views),
-                      style: TextStyle(fontSize: 12, color: muted)),
-                  if (topic.likeCount > 0) ...[
-                    const SizedBox(width: 10),
-                    Icon(Icons.favorite_outline,
-                        size: 13, color: NL.love.withOpacity(0.9)),
-                    const SizedBox(width: 3),
-                    Text(compactNumber(topic.likeCount),
-                        style: TextStyle(fontSize: 12, color: muted)),
-                  ],
-                  const Spacer(),
-                  Text(
-                    timeAgo(topic.bumpedAt ?? topic.lastPostedAt ?? topic.createdAt),
-                    style: TextStyle(fontSize: 11.5, color: muted),
+                  const SizedBox(height: 5),
+                  Row(
+                    children: [
+                      if (cat != null) ...[
+                        CategoryBadge(category: cat, fontSize: 10.5),
+                        const SizedBox(width: 8),
+                      ],
+                      if (topic.unseen)
+                        Container(
+                          margin: const EdgeInsets.only(right: 8),
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: scheme.primary,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      Icon(Icons.chat_bubble_outline,
+                          size: 12.5, color: muted.withOpacity(0.85)),
+                      const SizedBox(width: 3),
+                      Text('$replies', style: TextStyle(fontSize: 11.5, color: muted)),
+                      const SizedBox(width: 10),
+                      Icon(Icons.visibility,
+                          size: 12.5, color: muted.withOpacity(0.85)),
+                      const SizedBox(width: 3),
+                      Text(compactNumber(topic.views),
+                          style: TextStyle(fontSize: 11.5, color: muted)),
+                      if (topic.likeCount > 0) ...[
+                        const SizedBox(width: 10),
+                        Icon(Icons.favorite_outline,
+                            size: 12.5, color: NL.love.withOpacity(0.9)),
+                        const SizedBox(width: 3),
+                        Text(compactNumber(topic.likeCount),
+                            style: TextStyle(fontSize: 11.5, color: muted)),
+                      ],
+                    ],
                   ),
                 ],
               ),
-              if (posterAvatars.isNotEmpty) ...[
-                const SizedBox(height: 9),
-                Row(children: [
-                  ...posterAvatars.take(3),
-                  if (topic.posters.length > 3)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 2, top: 2),
-                      child: Text('+${topic.posters.length - 3}',
-                          style: TextStyle(fontSize: 11, color: muted)),
-                    ),
-                ]),
-              ],
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
