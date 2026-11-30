@@ -134,8 +134,9 @@ class PostActions {
     }
   }
 
-  /// 删除帖子；删除一楼会删除整个话题并先确认。返回 true 表示整个话题被删除。
-  Future<bool> delete(Post post) async {
+  /// 删除帖子；删除一楼会删除整个话题并先确认。
+  /// 返回 null 表示用户取消或删除失败，否则返回是否删除了整个话题。
+  Future<bool?> delete(Post post) async {
     final whole = post.postNumber == 1;
     final ok = await showDialog<bool>(
       context: context,
@@ -148,14 +149,14 @@ class PostActions {
         ],
       ),
     );
-    if (ok != true || !context.mounted) return false;
+    if (ok != true || !context.mounted) return null;
     try {
       await context.read<AppState>().api.deletePost(post.id);
       toast('已删除');
       return whole;
     } catch (e) {
       toast('删除失败：${friendlyError(e)}');
-      return false;
+      return null;
     }
   }
 }

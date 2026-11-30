@@ -70,6 +70,8 @@ class _NestedTopicViewState extends State<NestedTopicView> {
   final Set<String> _pollBusy = {};
   /// 行 key：定位到某一楼时滚过去。
   final Map<int, GlobalKey> _rowKeys = {};
+  /// 线程列表的滚动控制器（定位时先粗滚让目标行被构建出来）。
+  final ScrollController _scroll = ScrollController();
   int? _focusedPostId;
   /// 首次根回复加载后，取到定位楼层之前，把目标楼层的直接回复逐页补齐。
   bool _focusing = false;
@@ -86,6 +88,12 @@ class _NestedTopicViewState extends State<NestedTopicView> {
     super.initState();
     _onSeen = widget.onPostNumbers;
     _loadRoots(reset: true);
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
   }
 
   /// 把当前线程里所有楼层的楼层号回报给详情页。
@@ -192,22 +200,11 @@ class _NestedTopicViewState extends State<NestedTopicView> {
     _focusing = true;
     try {
       for (var round = 0; round < 12; round++) {
-        final found = flattenThread(_roots).any((r) => r.node.post.id == postId);
-        if (found) {
+        final rows = flattenThread(_roots);
+        final index = rows.indexWhere((r) => r.node.post.id == postId);
+        if (index >= 0) {
           setState(() => _focusedPostId = postId);
-          // 列表是懒加载的：等目标行的 widget 建出来再滚过去，最多重试几次。
-          for (var attempt = 0; attempt < 6; attempt++) {
-            await Future<void>.delayed(const Duration(milliseconds: 80));
-            final ctx = _rowKeys[postId]?.currentContext;
-            if (ctx != null && ctx.mounted) {
-              await Scrollable.ensureVisible(
-                ctx,
-                duration: const Duration(milliseconds: 260),
-                alignment: 0.1,
-              );
-              break;
-            }
-          }
+          await _scrollToRow(index, postId);
           return;
         }
         final pending = flattenNested(_roots)
@@ -226,6 +223,36 @@ class _NestedTopicViewState extends State<NestedTopicView> {
       if (mounted) _toast('该回复不在当前线程的已加载范围内');
     } finally {
       _focusing = false;
+    }
+  }
+
+  /// 懒加载列表里目标行尚未构建时，按大致比例滚动把它带进构建范围，再精确对齐。
+  Future<void> _scrollToRow(int index, int postId) async {
+    final controller = _scroll;
+    final total = flattenThread(_roots).length;
+    if (controller.hasClients && total > 0 && index > 0) {
+      // 先粗滚到大概位置，触发 SliverList 构建目标附近的条目。
+      final position = controller.position;
+      final fraction = index / total;
+      controller.jumpTo(
+        (position.minScrollExtent +
+                (position.maxScrollExtent - position.minScrollExtent) * fraction)
+            .clamp(position.minScrollExtent, position.maxScrollExtent),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+    }
+    // 行构建出来后精确滚动到它；最坏情况下多试几次。
+    for (var attempt = 0; attempt < 6; attempt++) {
+      final ctx = _rowKeys[postId]?.currentContext;
+      if (ctx != null && ctx.mounted) {
+        await Scrollable.ensureVisible(
+          ctx,
+          duration: const Duration(milliseconds: 240),
+          alignment: 0.1,
+        );
+        return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 80));
     }
   }
 
@@ -355,7 +382,8 @@ class _NestedTopicViewState extends State<NestedTopicView> {
     } else if (action == 'edit') {
       if (await actions.edit(node.post) && mounted) _loadRoots(reset: true);
     } else if (action == 'delete') {
-      if (await actions.delete(node.post) && mounted) _loadRoots(reset: true);
+      final result = await actions.delete(node.post);
+      if (result != null && mounted) _loadRoots(reset: true);
     }
   }
 
@@ -368,6 +396,7 @@ class _NestedTopicViewState extends State<NestedTopicView> {
     // 线程与话题头、一楼放在同一个滚动视图里，这样一楼很长时也能完整滚动，
     // 不会把它挤在固定区域里被裁掉。
     return CustomScrollView(
+      controller: _scroll,
       slivers: [
           if (widget.header != null)
             SliverToBoxAdapter(child: widget.header!),

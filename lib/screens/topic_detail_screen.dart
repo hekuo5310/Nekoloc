@@ -43,6 +43,10 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
   DiscourseApi? _apiRef;
   /// 线程里实际加载出来的楼层号（含后续页与展开的子回复），用于阅读进度上报。
   final Set<int> _threadPostNumbers = {};
+  /// 一楼投票请求进行中。
+  bool _firstVoting = false;
+  /// 一楼投票自己的忙碌标记："postId:pollName"。
+  final Set<String> _pollBusy = {};
 
   @override
   void initState() {
@@ -168,7 +172,14 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
     } else if (action == 'edit') {
       if (await actions.edit(post) && mounted) _load();
     } else if (action == 'delete') {
-      if (await actions.delete(post) && mounted) Navigator.pop(context);
+      final result = await actions.delete(post);
+      if (!mounted || result == null) return;
+      // 一楼被删除意味着整个话题没了，直接退出；否则刷新话题。
+      if (result) {
+        Navigator.pop(context);
+      } else {
+        _load();
+      }
     }
   }
 
@@ -179,6 +190,9 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
       _hint('请先登录');
       return;
     }
+    // 请求返回前把两个按钮都锁住，避免用同一份旧状态并发提交。
+    if (_firstVoting) return;
+    setState(() => _firstVoting = true);
     try {
       final target = post.voteDirection == direction ? 'none' : direction;
       final result = await app.api.castPostVote(post.id, target);
@@ -196,6 +210,8 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
       setState(() => _detail = _copyWithPosts(d, posts));
     } catch (e) {
       _hint('投票失败：${friendlyError(e)}');
+    } finally {
+      if (mounted) setState(() => _firstVoting = false);
     }
   }
 
@@ -273,6 +289,9 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
     if (options != null && !poll.validSelection(options.toSet())) {
       _hint('请选择 ${poll.minimum}–${poll.maximum} 项'); return;
     }
+    final key = '${post.id}:${poll.name}';
+    if (_pollBusy.contains(key)) return;
+    setState(() => _pollBusy.add(key));
     try {
       final result = options == null
           ? await app.api.removePollVote(post.id, poll.name)
@@ -291,6 +310,8 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
       setState(() => _detail = _copyWithPosts(d, posts));
     } catch (e) {
       _hint('投票操作失败：${friendlyError(e)}');
+    } finally {
+      if (mounted) setState(() => _pollBusy.remove(key));
     }
   }
 
@@ -411,6 +432,8 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
                                     _pollVote(first, poll, options),
                                 onMenu: (action) => _firstPostAction(action, first),
                                 onVote: (direction) => _voteFirst(first, direction),
+                                voting: _firstVoting,
+                                pollBusy: _pollBusy,
                                 onLottery: first.lottery?.isOpen == true &&
                                         context.read<AppState>().isLoggedIn
                                     ? () => _joinLottery(first)
@@ -497,6 +520,8 @@ class _FirstPost extends StatelessWidget {
   final void Function(PostPoll poll, List<String>? options) onPollVote;
   final ValueChanged<String> onMenu;
   final ValueChanged<String> onVote;
+  final bool voting;
+  final Set<String> pollBusy;
   final VoidCallback? onLottery;
 
   const _FirstPost({
@@ -506,6 +531,8 @@ class _FirstPost extends StatelessWidget {
     required this.onPollVote,
     required this.onMenu,
     required this.onVote,
+    required this.voting,
+    required this.pollBusy,
     this.onLottery,
   });
 
@@ -624,7 +651,7 @@ class _FirstPost extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 4),
                   child: Row(children: [
                     InkWell(
-                      onTap: () => onVote('up'),
+                      onTap: voting ? null : () => onVote('up'),
                       borderRadius: BorderRadius.circular(8),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -651,7 +678,7 @@ class _FirstPost extends StatelessWidget {
                     InkWell(
                       onTap: !post.canVoteDown && post.voteDirection != 'down'
                           ? null
-                          : () => onVote('down'),
+                          : (voting ? null : () => onVote('down')),
                       borderRadius: BorderRadius.circular(8),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -672,7 +699,7 @@ class _FirstPost extends StatelessWidget {
                     key: ValueKey('${post.id}:${poll.name}'),
                     poll: poll,
                     myVotes: post.pollsVotes[poll.name] ?? const [],
-                    busy: false,
+                    busy: pollBusy.contains('${post.id}:${poll.name}'),
                     loggedIn: context.watch<AppState>().isLoggedIn,
                     onVote: (options) => onPollVote(poll, options),
                     onRemove: () => onPollVote(poll, null),
