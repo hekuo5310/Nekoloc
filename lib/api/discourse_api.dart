@@ -56,7 +56,7 @@ class CaptchaUnavailableException extends ApiException {
 /// 映射回界面使用的模型，所以界面基本不用改。鉴权是 Bearer token（登录、注册、
 /// 浏览器授权交换得到），错误统一为 `{"error":{"code","message","fields"}}`。
 class DiscourseApi {
-  static const String appVersion = '2.0.1';
+  static const String appVersion = '2.1.0';
 
   final String base;
   final Dio _dio;
