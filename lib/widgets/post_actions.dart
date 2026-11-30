@@ -184,8 +184,11 @@ class _PostReportDialogState extends State<PostReportDialog> {
 
   Future<void> _submit() async {
     final reason = _selected;
-    if (reason == null || _sending ||
-        (reason.requireMessage && _note.text.trim().isEmpty)) return;
+    if (reason == null ||
+        _sending ||
+        (reason.requireMessage && _note.text.trim().isEmpty)) {
+      return;
+    }
     setState(() { _sending = true; _error = null; });
     try {
       await context.read<AppState>().api.flagPost(widget.postId, reason, _note.text);

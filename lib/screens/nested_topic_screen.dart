@@ -160,14 +160,18 @@ class _NestedTopicViewState extends State<NestedTopicView> {
         final found = flattenThread(_roots).any((r) => r.node.post.id == postId);
         if (found) {
           setState(() => _focusedPostId = postId);
-          await Future<void>.delayed(const Duration(milliseconds: 120));
-          final ctx = _rowKeys[postId]?.currentContext;
-          if (ctx != null && ctx.mounted) {
-            await Scrollable.ensureVisible(
-              ctx,
-              duration: const Duration(milliseconds: 260),
-              alignment: 0.1,
-            );
+          // 列表是懒加载的：等目标行的 widget 建出来再滚过去，最多重试几次。
+          for (var attempt = 0; attempt < 6; attempt++) {
+            await Future<void>.delayed(const Duration(milliseconds: 80));
+            final ctx = _rowKeys[postId]?.currentContext;
+            if (ctx != null && ctx.mounted) {
+              await Scrollable.ensureVisible(
+                ctx,
+                duration: const Duration(milliseconds: 260),
+                alignment: 0.1,
+              );
+              break;
+            }
           }
           return;
         }
