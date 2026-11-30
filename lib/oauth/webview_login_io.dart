@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:desktop_webview_window/desktop_webview_window.dart';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../update_checker.dart';
+import 'desktop_callback_window.dart';
 
 /// 移动端：应用内全屏 WebView 路由
 class _WebViewLoginPage extends StatefulWidget {
@@ -63,43 +63,12 @@ Future<String?> openAuthorizeWindow(BuildContext context, String authUrl,
     {String callbackScheme = 'nodeloc://'}) async {
   // ---------------------------------------------------------------- 桌面端
   if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
-    final completer = Completer<String?>();
-    var settled = false;
-
-    final webview = await WebviewWindow.create(
-      configuration: const CreateConfiguration(
-        windowHeight: 720,
-        windowWidth: 500,
-        title: 'Nekoloc 登录',
-        titleBarHeight: 40,
-      ),
+    return openDesktopCallbackWindow(
+      url: authUrl,
+      callbackScheme: callbackScheme,
+      title: 'Nekoloc 登录',
+      userAgentApp: 'Nekoloc/$kAppVersion',
     );
-    webview.setApplicationNameForUserAgent('Nekoloc/$kAppVersion');
-    // desktop_webview_window 0.3 起：返回 true 表示放行，false 表示拦截。
-    // （以前的版本含义相反，按旧写法会把所有页面都拦掉，窗口一直白屏。）
-    webview.setOnUrlRequestCallback((url) {
-      if (url.startsWith(callbackScheme)) {
-        if (!settled) {
-          settled = true;
-          completer.complete(url);
-        }
-        return false; // 回调地址不真正跳转
-      }
-      return true;
-    });
-    unawaited(webview.onClose.then((_) {
-      if (!settled) {
-        settled = true;
-        completer.complete(null);
-      }
-    }));
-    webview.launch(authUrl);
-
-    final result = await completer.future;
-    try {
-      webview.close();
-    } catch (_) {}
-    return result;
   }
 
   // ---------------------------------------------------------------- 移动端
