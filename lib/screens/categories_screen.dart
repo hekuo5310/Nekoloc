@@ -79,8 +79,7 @@ class CategoriesScreenState extends State<CategoriesScreen>
                       onRefresh: _load,
                       child: ListView(
                         physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 8),
+                        padding: const EdgeInsets.fromLTRB(10, 4, 10, 16),
                         children: [
                           for (final cat in _categories!
                               .where((c) => c.parentId == null))
@@ -95,82 +94,95 @@ class CategoriesScreenState extends State<CategoriesScreen>
     final children =
         _categories!.where((c) => c.parentId == cat.id).toList();
     return Card(
-      margin: const EdgeInsets.symmetric(vertical: 5),
+      margin: const EdgeInsets.symmetric(vertical: 4),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => _open(cat),
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
                   Container(
-                    width: 12,
-                    height: 12,
+                    width: 34,
+                    height: 34,
+                    alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: cat.color,
-                      borderRadius: BorderRadius.circular(3),
+                      color: cat.color.withOpacity(0.18),
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                  ),
-                  const SizedBox(width: 9),
-                  Expanded(
                     child: Text(
-                      cat.name,
-                      style: const TextStyle(
-                          fontSize: 16, fontWeight: FontWeight.w700),
+                      cat.name.isEmpty ? '#' : cat.name.substring(0, 1),
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: cat.color,
+                      ),
                     ),
                   ),
-                  if (cat.readRestricted)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: Icon(Icons.shield_outlined,
-                          size: 15, color: scheme.onSurfaceVariant),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [
+                          Flexible(
+                            child: Text(
+                              cat.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontSize: 15, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                          if (cat.readRestricted)
+                            Padding(
+                              padding: const EdgeInsets.only(left: 5),
+                              child: Icon(Icons.lock_outline,
+                                  size: 13, color: scheme.onSurfaceVariant),
+                            ),
+                        ]),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${cat.topicCount} 话题'
+                          '${cat.memberCount > 0 ? ' · ${cat.memberCount} 成员' : ''}',
+                          style: TextStyle(
+                              fontSize: 12, color: scheme.onSurfaceVariant),
+                        ),
+                      ],
                     ),
-                  Text(
-                    '${cat.topicCount} 话题',
-                    style: TextStyle(
-                        fontSize: 12.5, color: scheme.onSurfaceVariant),
                   ),
+                  Icon(Icons.chevron_right,
+                      size: 18, color: scheme.onSurfaceVariant),
                 ],
               ),
               if (cat.descriptionExcerpt.isNotEmpty) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Text(
                   cat.descriptionExcerpt,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                      fontSize: 13, height: 1.45, color: scheme.onSurfaceVariant),
+                      fontSize: 12.5, height: 1.4, color: scheme.onSurfaceVariant),
                 ),
               ],
               if (children.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+                  spacing: 7,
+                  runSpacing: 7,
                   children: [
                     for (final sub in children)
                       ActionChip(
-                        backgroundColor:
-                            scheme.surfaceContainerHighest.withOpacity(0.6),
-                        label: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 8,
-                              height: 8,
-                              decoration: BoxDecoration(
-                                color: sub.color,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            const SizedBox(width: 5),
-                            Text(sub.name,
-                                style: const TextStyle(fontSize: 12.5)),
-                          ],
-                        ),
+                        backgroundColor: sub.color.withOpacity(0.14),
+                        label: Text(sub.name,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: sub.color,
+                              fontWeight: FontWeight.w600,
+                            )),
                         onPressed: () => _open(sub),
                       ),
                   ],

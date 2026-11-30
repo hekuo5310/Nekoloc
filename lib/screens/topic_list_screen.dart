@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../app_state.dart';
 import '../models.dart';
 import '../widgets/common.dart';
+import '../widgets/neko_ui.dart';
 import 'composer_screen.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
@@ -128,19 +129,23 @@ class _TopicListScreenState extends State<TopicListScreen>
   Widget build(BuildContext context) {
     super.build(context);
     final app = context.watch<AppState>();
-    final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        titleSpacing: 16,
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(7),
-              child: Image.asset('assets/icon/app_icon.png', width: 26, height: 26),
+              borderRadius: BorderRadius.circular(8),
+              child: Image.asset('assets/icon/app_icon.png', width: 28, height: 28),
             ),
-            const SizedBox(width: 9),
-            Text(app.siteInfo?.title ?? 'NodeLoc'),
+            const SizedBox(width: 10),
+            Text(app.siteInfo?.title ?? 'NodeLoc',
+                style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
           ],
         ),
         actions: [
@@ -173,33 +178,18 @@ class _TopicListScreenState extends State<TopicListScreen>
           ),
         ],
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(46),
-          child: SizedBox(
-            height: 46,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              children: [
-                for (final (value, label) in _filters)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: FilterChip(
-                      selected: _filter == value,
-                      label: Text(label),
-                      showCheckmark: false,
-                      selectedColor: scheme.primary.withOpacity(0.25),
-                      onSelected: (_) {
-                        if (_filter == value) return;
-                        setState(() {
-                          _filter = value;
-                          _loading = true;
-                        });
-                        _reload();
-                      },
-                    ),
-                  ),
-              ],
-            ),
+          preferredSize: const Size.fromHeight(44),
+          child: NekoSegmentedFilter(
+            items: _filters,
+            selected: _filter,
+            onSelected: (value) {
+              if (_filter == value) return;
+              setState(() {
+                _filter = value;
+                _loading = true;
+              });
+              _reload();
+            },
           ),
         ),
       ),
@@ -214,6 +204,7 @@ class _TopicListScreenState extends State<TopicListScreen>
                   child: ListView.builder(
                     controller: _scroll,
                     physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.only(bottom: 12),
                     itemCount: _topics.length + (_hasMore ? 1 : 0),
                     itemBuilder: (context, i) {
                       if (i >= _topics.length) {

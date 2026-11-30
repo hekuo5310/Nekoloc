@@ -257,6 +257,26 @@ class PostFlagReason {
   }
 }
 
+/// 站长 / 组头衔，用作作者名旁的徽章（黄金会员等）。
+class AuthorGroup {
+  final String name;
+  final String label;
+  final Color color;
+
+  const AuthorGroup({required this.name, required this.label, required this.color});
+
+  static AuthorGroup? fromJson(dynamic value) {
+    if (value is! Map) return null;
+    final label = value['label']?.toString() ?? '';
+    if (label.isEmpty) return null;
+    return AuthorGroup(
+      name: value['name']?.toString() ?? '',
+      label: label,
+      color: _hexColor(value['color'], const Color(0xFFB7791F)),
+    );
+  }
+}
+
 class Post {
   final int id;
   final int postNumber;
@@ -264,6 +284,12 @@ class Post {
   final String username;
   final String? name;
   final String? avatarTemplate;
+
+  /// 站点给这个作者设置的头衔（认证商家等）。
+  final String? authorTitle;
+
+  /// 作者的会员组徽章（黄金会员等）。
+  final AuthorGroup? authorGroup;
   final String cooked;
   final DateTime? createdAt;
   final int likeCount;
@@ -293,6 +319,8 @@ class Post {
     required this.username,
     this.name,
     this.avatarTemplate,
+    this.authorTitle,
+    this.authorGroup,
     required this.cooked,
     this.createdAt,
     required this.likeCount,
@@ -332,6 +360,8 @@ class Post {
       username: json['username']?.toString() ?? '',
       name: json['name']?.toString(),
       avatarTemplate: json['avatar_template']?.toString(),
+      authorTitle: json['author_title']?.toString(),
+      authorGroup: AuthorGroup.fromJson(json['author_group']),
       cooked: json['cooked']?.toString() ?? '',
       createdAt: toDate(json['created_at']),
       likeCount: likeCount,
@@ -389,6 +419,8 @@ class Post {
         username: username,
         name: name,
         avatarTemplate: avatarTemplate,
+        authorTitle: authorTitle,
+        authorGroup: authorGroup,
         cooked: cooked,
         createdAt: createdAt,
         likeCount: likeCount ?? this.likeCount,

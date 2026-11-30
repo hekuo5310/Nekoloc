@@ -15,13 +15,14 @@ import '../models.dart';
 import '../update_checker.dart';
 import '../util.dart';
 import '../widgets/common.dart';
+import '../widgets/neko_ui.dart';
 import 'bookmarks_screen.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
 import 'user_topics_screen.dart';
 import '../api/friendly_error.dart';
 
-/// 我的（个人中心）
+/// 我的（个人中心）：Nekogram 的资料卡 + 分组列表
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
@@ -105,261 +106,261 @@ class _ProfileScreenState extends State<ProfileScreen>
 
     final user = app.user!;
     final p = _profile;
+    final muted = scheme.onSurfaceVariant;
+    final chevron = Icon(Icons.chevron_right, size: 18, color: muted);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('我的')),
+      appBar: AppBar(
+        title: const Text('我的'),
+        actions: [
+          IconButton(
+            tooltip: '设置',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const SettingsScreen()),
+            ),
+          ),
+        ],
+      ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(10),
+          padding: const EdgeInsets.only(bottom: 20),
           children: [
-            Card(
-              margin: const EdgeInsets.symmetric(vertical: 5),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        UserAvatar(
-                          avatarTemplate: user.avatarTemplate,
-                          username: user.username,
-                          size: 64,
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                user.username,
-                                style: const TextStyle(
-                                    fontSize: 18, fontWeight: FontWeight.w800),
-                              ),
-                              if ((user.name ?? '').isNotEmpty)
-                                Text(user.name!,
-                                    style: TextStyle(
-                                        fontSize: 13,
-                                        color: scheme.onSurfaceVariant)),
-                              const SizedBox(height: 4),
-                              Row(
-                                children: [
-                                  Icon(Icons.verified_outlined,
-                                      size: 14, color: scheme.primary),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    user.admin ? '管理员' : '正式会员',
-                                    style: TextStyle(
-                                        fontSize: 12, color: scheme.primary),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Icon(Icons.mark_email_unread_outlined,
-                                      size: 14, color: scheme.onSurfaceVariant),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    '${user.totalUnread} 未读',
-                                    style: TextStyle(
-                                        fontSize: 12,
-                                        color: scheme.onSurfaceVariant),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (p != null && p.bioCooked.isNotEmpty) ...[
-                      const Divider(height: 24),
-                      SizedBox(
-                        width: double.infinity,
-                        child: HtmlWidget(
-                          p.bioCooked,
-                          textStyle: TextStyle(
-                              fontSize: 13,
-                              height: 1.5,
-                              color: scheme.onSurfaceVariant),
-                        ),
+            // 资料卡：Nekogram 的个人页头像 + 昵称 + 状态
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+              child: Column(
+                children: [
+                  UserAvatar(
+                    avatarTemplate: user.avatarTemplate,
+                    username: user.username,
+                    size: 84,
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    (user.name ?? '').isNotEmpty ? user.name! : user.username,
+                    style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 2),
+                  Text('@${user.username}',
+                      style: TextStyle(fontSize: 13, color: muted)),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      _pill(
+                        icon: Icons.verified_outlined,
+                        label: user.admin ? '管理员' : '正式会员',
+                        color: scheme.primary,
+                      ),
+                      _pill(
+                        icon: Icons.mark_email_unread_outlined,
+                        label: '${user.totalUnread} 未读',
+                        color: muted,
                       ),
                     ],
-                    const Divider(height: 24),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
-                      children: [
-                        _stat('帖子', '${p?.postCount ?? '-'}'),
-                        _stat('成就', '${p?.badgeCount ?? '-'}'),
-                        _stat('主题', '${p?.topicCount ?? '-'}'),
-                        _stat('注册于', p?.createdAt != null ? fullDate(p!.createdAt) : '-'),
-                      ],
+                  ),
+                  if (p != null && p.bioCooked.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: HtmlWidget(
+                        p.bioCooked,
+                        textStyle: TextStyle(fontSize: 13, height: 1.5, color: muted),
+                      ),
                     ),
                   ],
-                ),
+                ],
               ),
             ),
             if (_error != null)
               Padding(
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 child: Text('资料加载失败：$_error',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+                    style: TextStyle(fontSize: 12, color: muted)),
               ),
-            const SizedBox(height: 6),
+            NekoSection(
+              title: '统计',
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      _stat('帖子', '${p?.postCount ?? '-'}'),
+                      _stat('成就', '${p?.badgeCount ?? '-'}'),
+                      _stat('主题', '${p?.topicCount ?? '-'}'),
+                      _stat('注册于', p?.createdAt != null ? fullDate(p!.createdAt) : '-'),
+                    ],
+                  ),
+                ),
+              ],
+            ),
             const CheckinCard(),
-            Card(
-              margin: const EdgeInsets.symmetric(vertical: 5),
-              child: Column(
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.edit_outlined),
-                    title: const Text('编辑资料'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () async {
-                      final saved = await Navigator.push<bool>(
-                        context,
-                        MaterialPageRoute(builder: (_) => const ProfileEditScreen()),
-                      );
-                      if (saved == true) _load();
-                    },
-                  ),
-                  const Divider(height: 1, indent: 16, endIndent: 16),
-                  ListTile(
-                    leading: const Icon(Icons.military_tech_outlined),
-                    title: const Text('我的成就'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.push(
+            NekoSection(
+              title: '账号',
+              children: [
+                NekoTile(
+                  leading: Icons.edit_outlined,
+                  title: '编辑资料',
+                  trailing: chevron,
+                  onTap: () async {
+                    final saved = await Navigator.push<bool>(
                       context,
-                      MaterialPageRoute(builder: (_) => const BadgesScreen()),
-                    ),
+                      MaterialPageRoute(builder: (_) => const ProfileEditScreen()),
+                    );
+                    if (saved == true) _load();
+                  },
+                ),
+                const NekoDivider(),
+                NekoTile(
+                  leading: Icons.military_tech_outlined,
+                  title: '我的成就',
+                  trailing: chevron,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const BadgesScreen()),
                   ),
-                  const Divider(height: 1, indent: 16, endIndent: 16),
-                  ListTile(
-                    leading: const Icon(Icons.stars_outlined),
-                    title: const Text('积分记录'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const PointsHistoryScreen()),
-                    ),
+                ),
+                const NekoDivider(),
+                NekoTile(
+                  leading: Icons.stars_outlined,
+                  title: '积分记录',
+                  trailing: chevron,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const PointsHistoryScreen()),
                   ),
-                  const Divider(height: 1, indent: 16, endIndent: 16),
-                  ListTile(
-                    leading: const Icon(Icons.apps_outlined),
-                    title: const Text('应用目录'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const AppsScreen()),
-                    ),
+                ),
+                const NekoDivider(),
+                NekoTile(
+                  leading: Icons.apps_outlined,
+                  title: '应用目录',
+                  trailing: chevron,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const AppsScreen()),
                   ),
-                  const Divider(height: 1, indent: 16, endIndent: 16),
-                  ListTile(
-                    leading: const Icon(Icons.shield_outlined),
-                    title: const Text('账号安全'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const SecurityScreen()),
-                    ),
+                ),
+                const NekoDivider(),
+                NekoTile(
+                  leading: Icons.shield_outlined,
+                  title: '账号安全',
+                  trailing: chevron,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const SecurityScreen()),
                   ),
-                  const Divider(height: 1, indent: 16, endIndent: 16),
-                  ListTile(
-                    leading: const Icon(Icons.trending_up),
-                    title: const Text('升级进度'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const UpgradeProgressScreen()),
-                    ),
+                ),
+                const NekoDivider(),
+                NekoTile(
+                  leading: Icons.trending_up,
+                  title: '升级进度',
+                  trailing: chevron,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const UpgradeProgressScreen()),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            Card(
-              margin: const EdgeInsets.symmetric(vertical: 5),
-              child: Column(
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.article_outlined),
-                    title: const Text('我的主题'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            UserTopicsScreen(username: user.username),
-                      ),
+            NekoSection(
+              title: '我的内容',
+              children: [
+                NekoTile(
+                  leading: Icons.article_outlined,
+                  title: '我的主题',
+                  trailing: chevron,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => UserTopicsScreen(username: user.username),
                     ),
                   ),
-                  const Divider(height: 1, indent: 16, endIndent: 16),
-                  ListTile(
-                    leading: const Icon(Icons.bookmark_border),
-                    title: const Text('我的收藏'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const BookmarksScreen()),
-                    ),
+                ),
+                const NekoDivider(),
+                NekoTile(
+                  leading: Icons.bookmark_border,
+                  title: '我的收藏',
+                  trailing: chevron,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const BookmarksScreen()),
                   ),
-                  const Divider(height: 1, indent: 16, endIndent: 16),
-                  ListTile(
-                    leading: const Icon(Icons.search),
-                    title: const Text('搜索'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const SearchScreen()),
-                    ),
+                ),
+                const NekoDivider(),
+                NekoTile(
+                  leading: Icons.search,
+                  title: '搜索',
+                  trailing: chevron,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const SearchScreen()),
                   ),
-                  const Divider(height: 1, indent: 16, endIndent: 16),
-                  ListTile(
-                    leading: const Icon(Icons.open_in_browser),
-                    title: const Text('在浏览器中打开主页'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => launchUrl(
-                      Uri.parse('${AppState.baseUrl}/u/${user.username}'),
-                      mode: LaunchMode.externalApplication,
-                    ),
+                ),
+                const NekoDivider(),
+                NekoTile(
+                  leading: Icons.open_in_browser,
+                  title: '在浏览器中打开主页',
+                  trailing: chevron,
+                  onTap: () => launchUrl(
+                    Uri.parse('${AppState.baseUrl}/u/${user.username}'),
+                    mode: LaunchMode.externalApplication,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            Card(
-              margin: const EdgeInsets.symmetric(vertical: 5),
-              child: Column(
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.settings_outlined),
-                    title: const Text('设置'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const SettingsScreen()),
-                    ),
+            NekoSection(
+              title: '其他',
+              children: [
+                NekoTile(
+                  leading: Icons.settings_outlined,
+                  title: '设置',
+                  trailing: chevron,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const SettingsScreen()),
                   ),
-                  const Divider(height: 1, indent: 16, endIndent: 16),
-                  ListTile(
-                    leading: Icon(Icons.logout,
-                        color: Theme.of(context).colorScheme.error),
-                    title: Text('退出登录',
-                        style: TextStyle(
-                            color: Theme.of(context).colorScheme.error)),
-                    onTap: _logout,
-                  ),
-                ],
-              ),
+                ),
+                const NekoDivider(),
+                NekoTile(
+                  leading: Icons.logout,
+                  title: '退出登录',
+                  titleColor: scheme.error,
+                  leadingColor: scheme.error,
+                  onTap: _logout,
+                ),
+              ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             Text(
               'Nekoloc v$kAppVersion · 第三方社区客户端',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                  fontSize: 11.5, color: scheme.onSurfaceVariant),
+              style: TextStyle(fontSize: 11.5, color: muted),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _pill({required IconData icon, required String label, required Color color}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 13, color: color),
+        const SizedBox(width: 4),
+        Text(label, style: TextStyle(fontSize: 11.5, color: color, fontWeight: FontWeight.w600)),
+      ]),
     );
   }
 
